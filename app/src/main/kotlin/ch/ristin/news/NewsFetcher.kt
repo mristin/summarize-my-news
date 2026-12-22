@@ -28,6 +28,8 @@ class NewsFetcher(
         "https://partner-feeds.publishing.tamedia.ch/rss/tagesanzeiger/front",
     private val hackerNewsUrl: String = "https://hacker-news.firebaseio.com/v0",
     private val commentsUrl: String = "https://hn.algolia.com/api/v1/items",
+    private val danasUrl: String = "https://www.danas.rs/feed/",
+    private val columnistUrl: String = "https://www.danas.rs/kolumnista",
 ) {
     private val client = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
     private val json = Json { ignoreUnknownKeys = true }
@@ -35,6 +37,19 @@ class NewsFetcher(
     suspend fun guardian(): List<NewsItem> = rss(guardianUrl)
 
     suspend fun tagesAnzeiger(): List<NewsItem> = rss(tagesAnzeigerUrl)
+
+    suspend fun danas(): List<NewsItem> = rss(danasUrl)
+
+    /** The latest columns of every [Columnist]. The feeds have only abstracts, so each page is fetched. */
+    suspend fun danasColumns(): List<NewsItem> = coroutineScope {
+        Columnist.entries.map { columnist ->
+            async {
+                rss("$columnistUrl/${columnist.slug}/feed/").take(columnist.columns).map {
+                    it.copy(author = columnist.fullName, fullText = parseDanasColumn(get(it.url)))
+                }
+            }
+        }.awaitAll().flatten()
+    }
 
     /** The top posts in front page order. Fails if any request fails, so no post is lost silently. */
     suspend fun hackerNews(): List<NewsItem> = coroutineScope {

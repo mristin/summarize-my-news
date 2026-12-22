@@ -21,10 +21,16 @@ enum class Source(val label: String) {
     HACKER_NEWS("Hacker News"),
     GUARDIAN("Guardian"),
     TAGES_ANZEIGER("Tages-Anzeiger"),
+    DANAS("Danas"),
 }
 
 @Serializable
-data class News(val items: List<NewsItem>, val digest: List<DigestBullet> = emptyList())
+data class News(
+    val items: List<NewsItem>,
+    val digest: List<DigestBullet> = emptyList(),
+    /** Opinion pieces with author and full text, grouped by author, newest first. */
+    val columns: List<NewsItem> = emptyList(),
+)
 
 @Serializable
 data class SavedNews(val fetchedAtMillis: Long, val news: News)

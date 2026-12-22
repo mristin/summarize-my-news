@@ -1,7 +1,7 @@
 # Design: summarize-my-news
 
 A personal Android app that shows titles and short abstracts from The Guardian,
-Tages-Anzeiger and Hacker News. It fetches news when opened, at most once a day.
+Tages-Anzeiger, Danas and Hacker News. It fetches news when opened, at most once a day.
 
 Status: implemented, but not yet tried on the phone. Measurements are from
 2026-12-22.
@@ -14,7 +14,7 @@ Status: implemented, but not yet tried on the phone. Measurements are from
   of a chosen post into up to 15, computed on the phone without a large language
   model.
 
-Not goals: full articles, news history, notifications, Play Store release.
+Not goals: full articles (except the columns below), news history, notifications, Play Store release.
 
 ## Why an app
 
@@ -32,6 +32,8 @@ laptop being on every day).
 |---|---|---|
 | Guardian | `www.theguardian.com/international/rss` | 118 items, title and HTML description |
 | Tages-Anzeiger | `partner-feeds.publishing.tamedia.ch/rss/tagesanzeiger/front` | 59 items, title and 1-2 sentence abstract |
+| Danas | `www.danas.rs/feed/` | 50 items, title and abstract |
+| Danas columnists | `www.danas.rs/kolumnista/<name>/feed/` | abstracts of their columns; the full text is on each page |
 | Hacker News | `hacker-news.firebaseio.com/v0/` | 500 ranked ids, one request per post |
 | Hacker News comments | `hn.algolia.com/api/v1/items/` | the whole discussion in one request, sorted by date |
 
@@ -59,6 +61,17 @@ calendar date, because a strict 24-hour interval would drift later every day.
   the app's private storage, written to a temporary name and then renamed.
 - ONNX Runtime for Android for the embedding model.
 - Only permission: internet access.
+
+## Danas
+
+The news shows titles and abstracts, without reader comments. Above it are the
+latest columns by Aleksej Kišjuhas (4), Marko Vidojković (5) and Marko Šelić
+Marčelo (4) with their full text, which is freely readable on the site. Only the
+newest of each author is shown at first. The text is taken from the web page, so a new page layout
+can break this; the app then opens the column in the browser instead.
+
+Reddit (r/serbia) was considered as well, but Reddit has closed its RSS feeds
+and requires approval for its API.
 
 ## Untrusted content
 
@@ -121,8 +134,8 @@ can state things no post said. Its output was not tested.
 
 ## Screen
 
-Three tabs: Hacker News (digest first, then the list), Guardian and
-Tages-Anzeiger. Each entry shows title and abstract; tapping opens the article
+Four tabs: Hacker News (digest first, then the list), Guardian, Tages-Anzeiger
+and Danas. Each entry shows title and abstract; tapping opens the article
 in the browser. The time of the last update is shown at the top. Each newspaper
 stays in its own language. Light and dark follow the system setting.
 

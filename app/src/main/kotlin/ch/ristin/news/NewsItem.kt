@@ -9,6 +9,8 @@ data class NewsItem(
     val url: String,
     val publishedAtMillis: Long? = null,
     val hn: HnInfo? = null,
+    val fullText: String? = null,
+    val author: String? = null,
 )
 
 @Serializable

@@ -26,6 +26,7 @@ class NewsApp : Application() {
                 Source.HACKER_NEWS -> fetcher.hackerNews().let { News(it, digest(it)) }
                 Source.GUARDIAN -> News(fetcher.guardian())
                 Source.TAGES_ANZEIGER -> News(fetcher.tagesAnzeiger())
+                Source.DANAS -> News(fetcher.danas(), columns = fetcher.danasColumns())
             }
         }
     }

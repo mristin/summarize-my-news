@@ -37,7 +37,7 @@ class NewsFetcherTest {
 
     private fun fetcher() = NewsFetcher(
         server.url("/guardian").toString(), server.url("/ta").toString(), server.url("/hn").toString(),
-        server.url("/comments").toString(),
+        server.url("/comments").toString(), server.url("/danas").toString(), server.url("/columns").toString(),
     )
 
     @Test
@@ -64,6 +64,29 @@ class NewsFetcherTest {
         for (i in 1..500) answer("/hn/item/$i.json", """{"id":$i,"title":"Post $i"}""")
         assertEquals((1..100).map { "Post $it" }, fetcher().hackerNews().map { it.title })
         assertEquals(101, server.requestCount)
+    }
+
+    @Test
+    fun columnsHaveOnlyTheirOwnText() = runBlocking {
+        fun item(n: Int) = "<item><title>Kolumna $n</title><link>${server.url("/k$n")}</link></item>"
+        answer("/columns/aleksej-kisjuhas/feed/", "<rss><channel>${(1..6).joinToString("") { item(it) }}</channel></rss>")
+        answer("/columns/marko-vidojkovic/feed/", "<rss><channel>${item(7)}</channel></rss>")
+        answer("/columns/marko-selic-marcelo/feed/", "<rss><channel>${item(8)}</channel></rss>")
+        for (n in 2..8) answer("/k$n", "<html><body>A new layout</body></html>")
+        answer("/k1", """<div class="post-content content"><div>
+            <div class="font-medium post-intro-content content"><p>Uvod: šljiva.</p></div>
+            <div class="code-block"><p>Oglas</p></div>
+            <p>Prvi <a href="/x">pasus</a>.</p><p><iframe></iframe></p>
+            <div class="embed-container"><blockquote><p>Druga kolumna</p></blockquote></div>
+            <h3>Međunaslov</h3><p>Drugi pasus.</p>
+            <p><em>Stavovi autora u rubrici Dijalog ne odražavaju nužno politiku.</em></p>
+            <div class="post-disclaimer"><p>Pratite nas</p></div>
+            <div class="comment-thread"><p>Komentar</p></div></div></div>""")
+        val columns = fetcher().danasColumns()
+        assertEquals("Uvod: šljiva.\n\nPrvi pasus.\n\nMeđunaslov\n\nDrugi pasus.", columns[0].fullText)
+        assertEquals(listOf(1, 2, 3, 4, 7, 8).map { "Kolumna $it" }, columns.map { it.title })
+        assertEquals(1, columns.count { it.fullText != null })
+        assertEquals("Marko Vidojković", columns[4].author)
     }
 
     @Test
@@ -108,6 +131,7 @@ class NewsFetcherTest {
         for ((name, items) in listOf(
             "Guardian" to fetcher.guardian(),
             "Tages-Anzeiger" to fetcher.tagesAnzeiger(),
+            "Danas" to fetcher.danas(),
             "Hacker News" to fetcher.hackerNews(),
         )) {
             println("$name: ${items.size} items, ${items.count { it.abstract != null }} abstracts, " +
@@ -115,6 +139,11 @@ class NewsFetcherTest {
                 "${items.count { it.hn?.topComment != null }} top comments of ${items.count { (it.hn?.comments ?: 0) > 0 }}")
             items.take(3).forEach { println("  ${it.title} | ${it.abstract?.take(150)} | ${it.hn?.topComment?.text}") }
             assertTrue(items.size > 20)
+        }
+        for (column in fetcher.danasColumns()) {
+            val text = column.fullText!!
+            println("Column items, ${column.author}, ${column.title}: ${text.length} characters, ${text.split("\n\n").size} paragraphs")
+            println("      ${text.take(80)} … ${text.takeLast(120).replace("\n", " ")}")
         }
     }
 }

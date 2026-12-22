@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
@@ -55,7 +56,7 @@ fun NewsScreen(
 
     Scaffold { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
-            PrimaryTabRow(selectedTabIndex = selected) {
+            PrimaryScrollableTabRow(selectedTabIndex = selected, edgePadding = 0.dp) {
                 Source.entries.forEachIndexed { index, tab ->
                     Tab(selected == index, onClick = { selected = index }, text = { Text(tab.label, maxLines = 1) })
                 }
@@ -72,6 +73,13 @@ fun NewsScreen(
                         Bullet(bullet, bullet.postIds.mapNotNull(posts::get), comments, onLoadComments)
                     }
                     item { Heading("Front page") }
+                }
+                val columns = view.saved?.news?.columns.orEmpty()
+                if (columns.isNotEmpty()) {
+                    items(columns.groupBy { it.author.orEmpty() }.toList()) { (author, texts) ->
+                        AuthorColumns(author, texts)
+                    }
+                    item { Heading("News") }
                 }
                 items(if (source == Source.HACKER_NEWS) items.take(HN_LISTED_POSTS) else items) {
                     NewsEntry(it, comments, onLoadComments)
@@ -102,6 +110,49 @@ private fun Heading(text: String) = Text(
     text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
     color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge,
 )
+
+/** The latest column of an author; earlier ones are shown on request. */
+@Composable
+private fun AuthorColumns(author: String, columns: List<NewsItem>) {
+    var all by rememberSaveable(author) { mutableStateOf(false) }
+    Column {
+        Heading(author)
+        (if (all) columns else columns.take(1)).forEach { ColumnEntry(it) }
+        if (columns.size > 1) {
+            TextButton(onClick = { all = !all }, Modifier.padding(horizontal = 4.dp)) {
+                Text(if (all) "Show only the latest" else "Show ${columns.size - 1} earlier")
+            }
+        }
+        HorizontalDivider()
+    }
+}
+
+/** An opinion piece; tapping it shows the full text here. */
+@Composable
+private fun ColumnEntry(item: NewsItem) {
+    val context = LocalContext.current
+    var open by rememberSaveable(item.url) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Column(
+            Modifier.fillMaxWidth()
+                .clickable { if (item.fullText == null) openInBrowser(context, item.url) else open = !open }
+                .padding(vertical = 8.dp)
+        ) {
+            Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            item.publishedAtMillis?.let { Text(formatDate(it), style = MaterialTheme.typography.labelMedium) }
+            if (!open) item.abstract?.let {
+                Text(
+                    it, Modifier.padding(top = 4.dp), maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        if (open) {
+            Text(item.fullText.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+            TextButton(onClick = { openInBrowser(context, item.url) }) { Text("Open on danas.rs") }
+        }
+    }
+}
 
 /** One line of the digest; tapping it shows the posts behind it. */
 @Composable
@@ -189,6 +240,10 @@ private fun CommentSummary(hn: HnInfo, view: CommentView?, onLoad: (Long) -> Uni
 
 private fun formatTime(millis: Long): String =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+        .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+
+private fun formatDate(millis: Long): String =
+    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
         .format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
 private fun openInBrowser(context: Context, url: String) {
