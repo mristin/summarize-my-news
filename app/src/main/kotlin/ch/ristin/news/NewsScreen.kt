@@ -6,10 +6,14 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,6 +25,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +47,10 @@ import java.time.format.FormatStyle
 
 /** The first two pages of Hacker News. */
 private const val HN_LISTED_POSTS = 60
+
+@Composable
+fun NewsTheme(content: @Composable () -> Unit) =
+    MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = content)
 
 @Composable
 fun NewsScreen(
@@ -56,7 +67,7 @@ fun NewsScreen(
 
     Scaffold { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
-            PrimaryScrollableTabRow(selectedTabIndex = selected, edgePadding = 0.dp) {
+            PrimaryScrollableTabRow(selectedTabIndex = selected, edgePadding = 0.dp, minTabWidth = 0.dp) {
                 Source.entries.forEachIndexed { index, tab ->
                     Tab(selected == index, onClick = { selected = index }, text = { Text(tab.label, maxLines = 1) })
                 }
@@ -79,11 +90,16 @@ fun NewsScreen(
                     items(columns.groupBy { it.author.orEmpty() }.toList()) { (author, texts) ->
                         AuthorColumns(author, texts)
                     }
-                    item { Heading("News") }
+                    if (items.any { it.author == null }) item { Heading("News") }
                 }
-                items(if (source == Source.HACKER_NEWS) items.take(HN_LISTED_POSTS) else items) {
-                    NewsEntry(it, comments, onLoadComments)
-                    HorizontalDivider()
+                val listed = if (source == Source.HACKER_NEWS) items.take(HN_LISTED_POSTS) else items
+                // A tab with several sites names each of them.
+                listed.groupBy { it.author }.forEach { (site, entries) ->
+                    if (site != null) item { Heading(site) }
+                    items(entries) {
+                        if (it.fullText != null) ColumnEntry(it) else NewsEntry(it, comments, onLoadComments)
+                        HorizontalDivider()
+                    }
                 }
             }
         }
@@ -100,7 +116,7 @@ private fun Status(view: SourceView, onRetry: () -> Unit) {
         }
         if (view.error != null) {
             Text("Could not update: ${view.error}", color = MaterialTheme.colorScheme.error, style = style)
-            TextButton(onClick = onRetry) { Text("Try again") }
+            TextAction("Try again", onClick = onRetry)
         }
     }
 }
@@ -119,15 +135,16 @@ private fun AuthorColumns(author: String, columns: List<NewsItem>) {
         Heading(author)
         (if (all) columns else columns.take(1)).forEach { ColumnEntry(it) }
         if (columns.size > 1) {
-            TextButton(onClick = { all = !all }, Modifier.padding(horizontal = 4.dp)) {
-                Text(if (all) "Show only the latest" else "Show ${columns.size - 1} earlier")
-            }
+            TextAction(
+                if (all) "Show only the latest" else "Show ${columns.size - 1} earlier",
+                Modifier.padding(horizontal = 16.dp),
+            ) { all = !all }
         }
         HorizontalDivider()
     }
 }
 
-/** An opinion piece; tapping it shows the full text here. */
+/** An article with text to read here; tapping it shows the text. */
 @Composable
 private fun ColumnEntry(item: NewsItem) {
     val context = LocalContext.current
@@ -149,9 +166,21 @@ private fun ColumnEntry(item: NewsItem) {
         }
         if (open) {
             Text(item.fullText.orEmpty(), style = MaterialTheme.typography.bodyLarge)
-            TextButton(onClick = { openInBrowser(context, item.url) }) { Text("Open on danas.rs") }
+            TextAction("Open in browser") { openInBrowser(context, item.url) }
         }
     }
+}
+
+/** A button that starts at the same left edge as the text around it. */
+@Composable
+private fun TextAction(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    TextButton(onClick, modifier, contentPadding = PaddingValues(vertical = 8.dp)) { Text(text) }
+
+/** All lines start to the right of the bullet. */
+@Composable
+private fun BulletText(text: String, modifier: Modifier, style: TextStyle) = Row(modifier) {
+    Text("•", Modifier.width(16.dp), style = style)
+    Text(text, style = style)
 }
 
 /** One line of the digest; tapping it shows the posts behind it. */
@@ -162,8 +191,8 @@ private fun Bullet(
     var open by rememberSaveable(bullet.title) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         val related = if (posts.size > 1) "  (+${posts.size - 1} related)" else ""
-        Text(
-            "•  ${bullet.title}$related",
+        BulletText(
+            "${bullet.title}$related",
             Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 8.dp),
             style = MaterialTheme.typography.bodyLarge,
         )
@@ -210,24 +239,24 @@ private fun NewsEntry(item: NewsItem, comments: Map<Long, CommentView>, onLoadCo
 private fun CommentSummary(hn: HnInfo, view: CommentView?, onLoad: (Long) -> Unit) {
     val context = LocalContext.current
     var open by rememberSaveable(hn.id) { mutableStateOf(false) }
-    TextButton(onClick = {
+    TextAction(if (open) "Hide comment summary" else "Summarize comments") {
         open = !open
         if (open) onLoad(hn.id)
-    }) { Text(if (open) "Hide comment summary" else "Summarize comments") }
+    }
     if (!open) return
     val style = MaterialTheme.typography.bodyMedium
     when (view) {
         null, CommentView.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
         is CommentView.Failed -> {
             Text("Could not summarize: ${view.message}", color = MaterialTheme.colorScheme.error, style = style)
-            TextButton(onClick = { onLoad(hn.id) }) { Text("Try again") }
+            TextAction("Try again") { onLoad(hn.id) }
         }
         is CommentView.Ready -> {
             if (view.bullets.isEmpty()) Text("Too little text to summarize.", style = style)
             view.bullets.forEach { bullet ->
                 val similar = if (bullet.similar > 0) "  (${bullet.similar} similar)" else ""
-                Text(
-                    "•  “${bullet.text}”$similar",
+                BulletText(
+                    "“${bullet.text}”$similar",
                     Modifier.fillMaxWidth()
                         .clickable { openInBrowser(context, hnUrl(bullet.commentId)) }
                         .padding(vertical = 6.dp),

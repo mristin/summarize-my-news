@@ -9,6 +9,7 @@ data class NewsItem(
     val url: String,
     val publishedAtMillis: Long? = null,
     val hn: HnInfo? = null,
+    /** The text to read in the app: a complete column, or the beginning of an article. */
     val fullText: String? = null,
     val author: String? = null,
 )

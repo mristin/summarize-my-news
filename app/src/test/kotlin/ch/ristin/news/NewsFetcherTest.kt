@@ -38,6 +38,9 @@ class NewsFetcherTest {
     private fun fetcher() = NewsFetcher(
         server.url("/guardian").toString(), server.url("/ta").toString(), server.url("/hn").toString(),
         server.url("/comments").toString(), server.url("/danas").toString(), server.url("/columns").toString(),
+        server.url("/vlast").toString(), desconciertoUrl = server.url("/sitemap").toString(),
+        diplomatiqueUrl = server.url("/diplomatique").toString(),
+        sigloUrl = server.url("/siglo").toString(), ciudadanoUrl = server.url("/ciudadano").toString(),
     )
 
     @Test
@@ -90,6 +93,63 @@ class NewsFetcherTest {
     }
 
     @Test
+    fun desconciertoTakesAbstractsFromThePages() = runBlocking {
+        fun entry(path: String, day: Int) = "<url><loc>${server.url(path)}</loc><news:news>" +
+            "<news:publication_date>2026-12-${day}T10:00:00Z</news:publication_date>" +
+            "<news:title>Título $day</news:title></news:news></url>"
+        answer("/sitemap", "<urlset>${entry("/a/1", 20)}${entry("/tendencias/2", 21)}${entry("/a/3", 22)}</urlset>")
+        answer("/a/3", "<html><head><meta property='og:description' content='Resumen &amp; más'></head>" +
+            "<article class='article-body first'><p>${"texto ".repeat(20)}</p></article><p>${"pie ".repeat(30)}</p></html>")
+        val items = fetcher().elDesconcierto()
+        assertEquals(listOf("Título 22", "Título 20"), items.map { it.title })
+        assertEquals(listOf("Resumen & más", null), items.map { it.abstract })
+        assertEquals(listOf("texto ".repeat(20).trim(), null), items.map { it.fullText })
+    }
+
+    @Test
+    fun chileWorksWithoutSomeSitesAndDropsTranslations() = runBlocking {
+        fun item(title: String, text: String) = "<item><title>$title</title><link>https://example.com/$title</link>" +
+            "<description><![CDATA[<p>El Ciudadano</p><p>$text</p>]]></description></item>"
+        assertThrows(IOException::class.java) { runBlocking { fetcher().chile() } }
+        answer("/ciudadano", "<rss><channel>${item("uno", "Hola")}${item("one", "Original article: uno Hello")}</channel></rss>")
+        answer("/ciudadano?paged=2", "<rss><channel>${item("dos", "Chao")}</channel></rss>")
+        val news = fetcher().chile()
+        assertEquals(listOf("Hola", "Chao"), news.items.map { it.abstract })
+        assertEquals(setOf("El Ciudadano"), news.items.map { it.author }.toSet())
+        assertEquals(emptyList<NewsItem>(), news.columns)
+    }
+
+    @Test
+    fun linksAreRemovedFromHackerNewsTexts() {
+        assertEquals(null, withoutLinks("https://example.com/a https://example.com/b... Launch - https://example.com (13 comments)"))
+        assertEquals("Why?", withoutLinks("Why?"))
+        val text = "This text is long enough to be useful even when its link"
+        assertEquals("$text is gone.", withoutLinks("$text https://example.com/x is gone."))
+    }
+
+    @Test
+    fun excerptHasThreeParagraphsAndAtMost2048Characters() {
+        val long = "palabra ".repeat(20).trim()
+        val html = "<h3>Título</h3><p>Por Alguien</p>" + (1..5).joinToString("") { "<p>$it $long</p>" }
+        assertEquals("1 $long\n\n2 $long\n\n3 $long", excerpt(html))
+        val cut = excerpt("<p>${"palabra ".repeat(400)}</p>")!!
+        assertTrue(cut.length in 2030..2048 && cut.endsWith("palabra…"))
+        assertEquals(null, excerpt("<p>Corto</p><p>La entrada ${"x ".repeat(60)}</p>"))
+    }
+
+    @Test
+    fun vlastHasTheLatestEnglishArticlesFirst() = runBlocking {
+        fun feed(name: String) = "<rss><channel>" + (1..12).joinToString("") {
+            "<item><title>$name $it</title><link>https://example.com/$name/$it</link></item>"
+        } + "</channel></rss>"
+        answer("/vlast?category=english", feed("english"))
+        answer("/vlast?category=novosti", feed("novosti"))
+        val titles = fetcher().vlast().map { it.title }
+        assertEquals(22, titles.size)
+        assertEquals(listOf("english 10", "novosti 1"), titles.subList(9, 11))
+    }
+
+    @Test
     fun topCommentIsTheFirstOneThatStillExists() = runBlocking {
         answer("/hn/topstories.json", "[1,2,3]")
         answer("/hn/item/1.json", """{"id":1,"title":"A","kids":[10,11,12]}""")
@@ -132,13 +192,20 @@ class NewsFetcherTest {
             "Guardian" to fetcher.guardian(),
             "Tages-Anzeiger" to fetcher.tagesAnzeiger(),
             "Danas" to fetcher.danas(),
+            "Vlast" to fetcher.vlast(),
+            "Eurasianet" to fetcher.eurasianet(),
+            "El Desconcierto" to fetcher.elDesconcierto(),
+            "El Siglo" to fetcher.elSiglo(),
+            "El Ciudadano" to fetcher.elCiudadano(),
+            "Le Monde diplomatique + 5" to fetcher.leMondeDiplomatique(),
             "Hacker News" to fetcher.hackerNews(),
         )) {
             println("$name: ${items.size} items, ${items.count { it.abstract != null }} abstracts, " +
                 "${items.count { it.publishedAtMillis != null }} dates, " +
+                "${items.count { it.fullText != null }} texts up to ${items.maxOf { it.fullText?.length ?: 0 }}, " +
                 "${items.count { it.hn?.topComment != null }} top comments of ${items.count { (it.hn?.comments ?: 0) > 0 }}")
             items.take(3).forEach { println("  ${it.title} | ${it.abstract?.take(150)} | ${it.hn?.topComment?.text}") }
-            assertTrue(items.size > 20)
+            assertTrue(items.size >= 5)
         }
         for (column in fetcher.danasColumns()) {
             val text = column.fullText!!

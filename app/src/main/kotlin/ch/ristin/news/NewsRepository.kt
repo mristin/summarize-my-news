@@ -18,10 +18,13 @@ import kotlinx.serialization.builtins.MapSerializer
 
 @Serializable
 enum class Source(val label: String) {
-    HACKER_NEWS("Hacker News"),
+    HACKER_NEWS("HN"),
     GUARDIAN("Guardian"),
-    TAGES_ANZEIGER("Tages-Anzeiger"),
+    TAGES_ANZEIGER("Tagi"),
     DANAS("Danas"),
+    VLAST("Kazakhstan"),
+    EURASIANET("Eurasia"),
+    CHILE("Chile"),
 }
 
 @Serializable

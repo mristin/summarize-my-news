@@ -1,7 +1,8 @@
 # Design: summarize-my-news
 
 A personal Android app that shows titles and short abstracts from The Guardian,
-Tages-Anzeiger, Danas and Hacker News. It fetches news when opened, at most once a day.
+Tages-Anzeiger, Danas, Vlast.kz, Eurasianet, Le Monde diplomatique (Chile),
+El Desconcierto, El Siglo, El Ciudadano and Hacker News. It fetches news when opened, at most once a day.
 
 Status: implemented, but not yet tried on the phone. Measurements are from
 2026-12-22.
@@ -34,6 +35,12 @@ laptop being on every day).
 | Tages-Anzeiger | `partner-feeds.publishing.tamedia.ch/rss/tagesanzeiger/front` | 59 items, title and 1-2 sentence abstract |
 | Danas | `www.danas.rs/feed/` | 50 items, title and abstract |
 | Danas columnists | `www.danas.rs/kolumnista/<name>/feed/` | abstracts of their columns; the full text is on each page |
+| Vlast.kz | `vlast.kz/feed/?category=…` | the latest 10 articles in English and 30 news items in Russian |
+| Eurasianet | `eurasianet.org/rss` | the latest 10 articles, very short abstracts |
+| Le Monde diplomatique (Chile) | `www.lemondediplomatique.cl/rss/` | 10 complete articles, in Spanish; the app keeps the beginning of 5 |
+| El Desconcierto | `eldesconcierto.cl/sitemap-news.xml` | titles of recent articles, in Spanish; the abstracts of the latest 25 come from their pages |
+| El Siglo | `elsiglo.cl/feed/` | 10 items, in Spanish |
+| El Ciudadano | `www.elciudadano.com/feed/` | 10 items per page; two pages without the translations |
 | Hacker News | `hacker-news.firebaseio.com/v0/` | 500 ranked ids, one request per post |
 | Hacker News comments | `hn.algolia.com/api/v1/items/` | the whole discussion in one request, sorted by date |
 
@@ -72,6 +79,16 @@ can break this; the app then opens the column in the browser instead.
 
 Reddit (r/serbia) was considered as well, but Reddit has closed its RSS feeds
 and requires approval for its API.
+
+## Chile
+
+The tab names each of its four sites. Tapping an article shows its beginning: up
+to three paragraphs and 2048 characters, at most about three minutes of reading.
+If one site fails, the others are still shown, and it is tried again the next
+day.
+
+Eurasianet has only one-line abstracts, and its article pages refuse automated
+requests, so no more text is available there.
 
 ## Untrusted content
 
@@ -134,8 +151,8 @@ can state things no post said. Its output was not tested.
 
 ## Screen
 
-Four tabs: Hacker News (digest first, then the list), Guardian, Tages-Anzeiger
-and Danas. Each entry shows title and abstract; tapping opens the article
+Seven tabs in a row that scrolls sideways: HN (digest first, then the list),
+Guardian, Tagi (Tages-Anzeiger), Danas, Kazakhstan, Eurasia and Chile. Each entry shows title and abstract; tapping opens the article
 in the browser. The time of the last update is shown at the top. Each newspaper
 stays in its own language. Light and dark follow the system setting.
 

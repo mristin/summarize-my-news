@@ -27,6 +27,9 @@ class NewsApp : Application() {
                 Source.GUARDIAN -> News(fetcher.guardian())
                 Source.TAGES_ANZEIGER -> News(fetcher.tagesAnzeiger())
                 Source.DANAS -> News(fetcher.danas(), columns = fetcher.danasColumns())
+                Source.VLAST -> News(fetcher.vlast())
+                Source.EURASIANET -> News(fetcher.eurasianet())
+                Source.CHILE -> fetcher.chile()
             }
         }
     }

@@ -1,7 +1,9 @@
 # summarize-my-news
 
 A personal Android app with titles and short abstracts from The Guardian,
-Tages-Anzeiger, Danas and Hacker News, and the full columns of Aleksej
+Tages-Anzeiger, Danas, Vlast.kz (Kazakhstan), Eurasianet, Le Monde
+diplomatique (Chile), El Desconcierto, El Siglo, El Ciudadano and Hacker
+News, and the full columns of Aleksej
 Kišjuhas, Marko Vidojković and Marko Šelić Marčelo. It fetches news once a day, when first opened.
 For Hacker News it also shows the main topics in 15 bullet points and can
 summarize the comments of a post, all on the phone. See [DESIGN.md](DESIGN.md).
@@ -42,6 +44,8 @@ Set these variables for the test command and add `-i` to see the output:
 
 - `LIVE=1` fetches all sources.
 - `POST=<id>` summarizes the comments of that Hacker News post.
+- `SCREENSHOT_DATA=<directory>` fetches news for screenshots; a second run with
+  `SCREENSHOTS=<directory>` then draws the screens as PNG files.
 - `TITLES=<file>` groups the titles in a JSON list.
 
 ## Third-party model

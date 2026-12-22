@@ -18,6 +18,14 @@ private const val HN_POSTS = 100
 private const val HN_PARALLEL_REQUESTS = 8
 private const val HN_TEXT_LENGTH = 300
 private const val HN_COMMENTS = 300
+private const val MIN_TEXT_BESIDE_LINKS = 50
+private const val VLAST_ENGLISH_ARTICLES = 10
+private const val DIPLOMATIQUE_ARTICLES = 5
+private const val DESCONCIERTO_ARTICLES = 25
+private const val DESCONCIERTO_PARALLEL_REQUESTS = 4
+
+/** El Ciudadano starts its translations with these words. */
+private val TRANSLATION_NOTES = listOf("Original article:", "Originalbeitrag:", "原文:")
 
 /** How many comments to try, because the first ones may have been removed. */
 private const val HN_TOP_COMMENT_ATTEMPTS = 3
@@ -30,8 +38,18 @@ class NewsFetcher(
     private val commentsUrl: String = "https://hn.algolia.com/api/v1/items",
     private val danasUrl: String = "https://www.danas.rs/feed/",
     private val columnistUrl: String = "https://www.danas.rs/kolumnista",
+    private val vlastUrl: String = "https://vlast.kz/feed/",
+    private val eurasianetUrl: String = "https://eurasianet.org/rss",
+    private val desconciertoUrl: String = "https://eldesconcierto.cl/sitemap-news.xml",
+    private val diplomatiqueUrl: String = "https://www.lemondediplomatique.cl/rss/",
+    private val sigloUrl: String = "https://elsiglo.cl/feed/",
+    private val ciudadanoUrl: String = "https://www.elciudadano.com/feed/",
 ) {
-    private val client = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder()
+        // Some sites need more than ten seconds to answer.
+        .readTimeout(40, TimeUnit.SECONDS)
+        .callTimeout(60, TimeUnit.SECONDS)
+        .build()
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun guardian(): List<NewsItem> = rss(guardianUrl)
@@ -39,6 +57,55 @@ class NewsFetcher(
     suspend fun tagesAnzeiger(): List<NewsItem> = rss(tagesAnzeigerUrl)
 
     suspend fun danas(): List<NewsItem> = rss(danasUrl)
+
+    /** The latest articles in English, then the news in Russian. */
+    suspend fun vlast(): List<NewsItem> =
+        rss("$vlastUrl?category=english").take(VLAST_ENGLISH_ARTICLES) + rss("$vlastUrl?category=novosti")
+
+    suspend fun eurasianet(): List<NewsItem> = rss(eurasianetUrl)
+
+    /** One site that does not work must not hide the others, so this fails only if all of them do. */
+    suspend fun chile(): News = coroutineScope {
+        val columns = async { runCatching { leMondeDiplomatique() } }
+        val news = listOf<Pair<String, suspend () -> List<NewsItem>>>(
+            "El Desconcierto" to ::elDesconcierto, "El Siglo" to ::elSiglo, "El Ciudadano" to ::elCiudadano,
+        ).map { (name, fetch) -> async { runCatching { fetch().map { it.copy(author = name) } } } }.awaitAll()
+        val results = news + columns.await()
+        results.forEach { result -> result.exceptionOrNull()?.let { if (it !is IOException) throw it } }
+        if (results.all { it.isFailure }) throw results.first().exceptionOrNull()!!
+        News(news.flatMap { it.getOrDefault(emptyList()) }, columns = columns.await().getOrDefault(emptyList()))
+    }
+
+    suspend fun elSiglo(): List<NewsItem> = rss(sigloUrl, withExcerpt = true)
+
+    /** Two pages, because about half of the articles are translations of the others. */
+    suspend fun elCiudadano(): List<NewsItem> =
+        (rss(ciudadanoUrl, withExcerpt = true) + rss("$ciudadanoUrl?paged=2", withExcerpt = true)).distinctBy { it.url }
+            .filterNot { item -> TRANSLATION_NOTES.any { item.abstract.orEmpty().startsWith(it) } }
+
+    /** The Chilean edition. */
+    suspend fun leMondeDiplomatique(): List<NewsItem> =
+        rss(diplomatiqueUrl, withExcerpt = true).take(DIPLOMATIQUE_ARTICLES)
+            .map { it.copy(author = "Le Monde diplomatique") }
+
+    /** There is no feed, but a list of recent articles for search engines. The texts are on the pages. */
+    suspend fun elDesconcierto(): List<NewsItem> = coroutineScope {
+        val permits = Semaphore(DESCONCIERTO_PARALLEL_REQUESTS)
+        parseNewsSitemap(get(desconciertoUrl))
+            .filterNot { "/tendencias/" in it.url }
+            .take(DESCONCIERTO_ARTICLES)
+            .ifEmpty { throw IOException("No news items in $desconciertoUrl") }
+            .map { async { permits.withPermit { withTextFromPage(it) } } }
+            .awaitAll()
+    }
+
+    /** Not essential, so a failure here does not lose the article. */
+    private suspend fun withTextFromPage(item: NewsItem): NewsItem = try {
+        val html = get(item.url)
+        item.copy(abstract = parsePageDescription(html), fullText = excerpt(html, "article.article-body p"))
+    } catch (_: IOException) {
+        item
+    }
 
     /** The latest columns of every [Columnist]. The feeds have only abstracts, so each page is fetched. */
     suspend fun danasColumns(): List<NewsItem> = coroutineScope {
@@ -92,8 +159,8 @@ class NewsFetcher(
         }.take(HN_COMMENTS)
     }
 
-    private suspend fun rss(url: String): List<NewsItem> =
-        parseRss(get(url)).ifEmpty { throw IOException("No news items in $url") }
+    private suspend fun rss(url: String, withExcerpt: Boolean = false): List<NewsItem> =
+        parseRss(get(url), withExcerpt).ifEmpty { throw IOException("No news items in $url") }
 
     private suspend fun get(url: String): String = runInterruptible(Dispatchers.IO) {
         client.newCall(Request.Builder().url(url).build()).execute().use { response ->
@@ -116,7 +183,7 @@ private data class HnItem(
     val dead: Boolean = false,
     val deleted: Boolean = false,
 ) {
-    private val shortText get() = text?.let(::htmlToText)?.ifEmpty { null }?.let(::shorten)
+    private val shortText get() = text?.let(::htmlToText)?.let(::withoutLinks)?.let(::shorten)
 
     fun toTopComment(): TopComment? = if (dead || deleted) null else shortText?.let { TopComment(id, it) }
 
@@ -137,6 +204,15 @@ private data class HnItem(
 private data class CommentTree(
     val id: Long, val text: String? = null, val children: List<CommentTree> = emptyList(),
 )
+
+private val LINK = Regex("https?://\\S+")
+
+/** Removes web addresses. If little else is left, the text was only a list of links. */
+internal fun withoutLinks(text: String): String? {
+    val rest = text.replace(LINK, "").replace(Regex("\\s+"), " ").trim()
+    val minLength = if (LINK in text) MIN_TEXT_BESIDE_LINKS else 1
+    return rest.takeIf { it.length >= minLength }
+}
 
 private fun shorten(text: String) =
     if (text.length <= HN_TEXT_LENGTH) text

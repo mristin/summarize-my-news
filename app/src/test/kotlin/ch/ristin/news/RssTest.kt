@@ -40,6 +40,19 @@ class RssTest {
     }
 
     @Test
+    fun articleReplacesAMissingAbstract() {
+        val first = "The first real paragraph of an article is a good replacement for its abstract."
+        val item = parseRss(
+            feed(
+                """<item><title>A</title><link>https://example.com/a</link>
+                <description><![CDATA[<p>Читайте этот материал на русском.</p>]]></description>
+                <content:encoded><![CDATA[<p></p><p>Heading</p><p>$first</p><p>Second.</p>]]></content:encoded></item>"""
+            )
+        ).single()
+        assertEquals(first, item.abstract)
+    }
+
+    @Test
     fun skipsUnsafeLinksAndItemsWithoutTitle() {
         val items = parseRss(
             feed(
