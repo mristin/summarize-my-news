@@ -74,8 +74,8 @@ calendar date, because a strict 24-hour interval would drift later every day.
 The news shows titles and abstracts, without reader comments. Above it are the
 latest columns by Aleksej Kišjuhas (4), Marko Vidojković (5) and Marko Šelić
 Marčelo (4) with their full text, which is freely readable on the site. Only the
-newest of each author is shown at first. The text is taken from the web page, so a new page layout
-can break this; the app then opens the column in the browser instead.
+newest of each author is shown at first. The text is taken from the web page, so
+a new page layout can break this; the column can then only be read in the browser.
 
 Reddit (r/serbia) was considered as well, but Reddit has closed its RSS feeds
 and requires approval for its API.
@@ -152,9 +152,12 @@ can state things no post said. Its output was not tested.
 ## Screen
 
 Seven tabs in a row that scrolls sideways: HN (digest first, then the list),
-Guardian, Tagi (Tages-Anzeiger), Danas, Kazakhstan, Eurasia and Chile. Each entry shows title and abstract; tapping opens the article
-in the browser. The time of the last update is shown at the top. Each newspaper
-stays in its own language. Light and dark follow the system setting.
+Guardian, Tagi (Tages-Anzeiger), Danas, Kazakhstan, Eurasia and Chile. Each
+entry shows title and abstract and ends with an "Open in browser" button. For
+Hacker News it opens the discussion, which links to the article. Tapping the
+entry itself only shows more text, if the app has it. The time of the last
+update is shown at the top. Each newspaper stays in its own language. Light and
+dark follow the system setting.
 
 ## Build and installation
 

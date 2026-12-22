@@ -147,12 +147,10 @@ private fun AuthorColumns(author: String, columns: List<NewsItem>) {
 /** An article with text to read here; tapping it shows the text. */
 @Composable
 private fun ColumnEntry(item: NewsItem) {
-    val context = LocalContext.current
     var open by rememberSaveable(item.url) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Column(
-            Modifier.fillMaxWidth()
-                .clickable { if (item.fullText == null) openInBrowser(context, item.url) else open = !open }
+            Modifier.fillMaxWidth().clickable(enabled = item.fullText != null) { open = !open }
                 .padding(vertical = 8.dp)
         ) {
             Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -164,10 +162,8 @@ private fun ColumnEntry(item: NewsItem) {
                 )
             }
         }
-        if (open) {
-            Text(item.fullText.orEmpty(), style = MaterialTheme.typography.bodyLarge)
-            TextAction("Open in browser") { openInBrowser(context, item.url) }
-        }
+        if (open) Text(item.fullText.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+        BrowserButton(item)
     }
 }
 
@@ -175,6 +171,13 @@ private fun ColumnEntry(item: NewsItem) {
 @Composable
 private fun TextAction(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
     TextButton(onClick, modifier, contentPadding = PaddingValues(vertical = 8.dp)) { Text(text) }
+
+/** Every article ends with this button; for Hacker News it opens the discussion, which links to the article. */
+@Composable
+private fun BrowserButton(item: NewsItem) {
+    val context = LocalContext.current
+    TextAction("Open in browser") { openInBrowser(context, item.hn?.discussionUrl ?: item.url) }
+}
 
 /** All lines start to the right of the bullet. */
 @Composable
@@ -206,10 +209,7 @@ private fun Bullet(
 @Composable
 private fun NewsEntry(item: NewsItem, comments: Map<Long, CommentView>, onLoadComments: (Long) -> Unit) {
     val context = LocalContext.current
-    Column(
-        Modifier.fillMaxWidth().clickable { openInBrowser(context, item.url) }
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-    ) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
         Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         item.abstract?.let {
             Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
@@ -232,6 +232,7 @@ private fun NewsEntry(item: NewsItem, comments: Map<Long, CommentView>, onLoadCo
             }
             if (hn.comments > 0) CommentSummary(hn, comments[hn.id], onLoadComments)
         }
+        BrowserButton(item)
     }
 }
 
