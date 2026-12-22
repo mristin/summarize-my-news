@@ -1,0 +1,51 @@
+# summarize-my-news
+
+A personal Android app with titles and short abstracts from The Guardian,
+Tages-Anzeiger and Hacker News. It fetches news once a day, when first opened.
+For Hacker News it also shows the main topics in 15 bullet points and can
+summarize the comments of a post, all on the phone. See [DESIGN.md](DESIGN.md).
+
+## Build
+
+You need Java 17, Gradle 9.9 and the Android SDK (platform 37.2, build tools
+37.0.0). Put the SDK's location in `local.properties`:
+
+```
+sdk.dir=/home/you/apps/android-sdk
+```
+
+Then:
+
+```
+export JAVA_HOME=~/apps/jdk-17.0.21.1+2
+~/apps/gradle-9.9.4/bin/gradle :app:testDebugUnitTest :app:assembleRelease
+```
+
+## Install
+
+Turn on USB debugging on the phone, connect it, and run:
+
+```
+~/apps/android-sdk/platform-tools/adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+To see how long the summaries take on the phone:
+
+```
+~/apps/android-sdk/platform-tools/adb logcat -s MyNews
+```
+
+## Optional checks against the real sites
+
+Set these variables for the test command and add `-i` to see the output:
+
+- `LIVE=1` fetches all three sources.
+- `POST=<id>` summarizes the comments of that Hacker News post.
+- `TITLES=<file>` groups the titles in a JSON list.
+
+## Third-party model
+
+`app/src/main/assets` contains a quantized ONNX version of
+[all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
+and its vocabulary, taken from
+[Xenova/all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2).

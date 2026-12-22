@@ -1,0 +1,156 @@
+# Design: summarize-my-news
+
+A personal Android app that shows titles and short abstracts from The Guardian,
+Tages-Anzeiger and Hacker News. It fetches news when opened, at most once a day.
+
+Status: implemented, but not yet tried on the phone. Measurements are from
+2026-12-22.
+
+## Goals
+
+- Skim titles and abstracts on the phone; tap through only when interested.
+- New content once a day, not more often.
+- Condense the top 100 Hacker News posts into 15 bullet points, and the comments
+  of a chosen post into up to 15, computed on the phone without a large language
+  model.
+
+Not goals: full articles, news history, notifications, Play Store release.
+
+## Why an app
+
+The Guardian feed has no CORS header, so a web page cannot read it without a
+server. An app has no such limit. It needs no server, laptop, account, API key
+or passphrase, and the saved news can be read offline.
+
+Alternatives considered: a web app with a Cloudflare Worker (needs hosting), and
+a C# program run by cron that publishes an encrypted GitHub page (depends on the
+laptop being on every day).
+
+## Sources
+
+| Source | Endpoint | Content |
+|---|---|---|
+| Guardian | `www.theguardian.com/international/rss` | 118 items, title and HTML description |
+| Tages-Anzeiger | `partner-feeds.publishing.tamedia.ch/rss/tagesanzeiger/front` | 59 items, title and 1-2 sentence abstract |
+| Hacker News | `hacker-news.firebaseio.com/v0/` | 500 ranked ids, one request per post |
+| Hacker News comments | `hn.algolia.com/api/v1/items/` | the whole discussion in one request, sorted by date |
+
+Hacker News has no abstracts: only 20 of the top 100 posts had any text.
+
+## Refresh rule
+
+When the app is opened or returns to the foreground, for each source:
+
+- Already fetched today (local date): show the saved items, make no request.
+- Otherwise: show the saved items at once, fetch in the background, then update.
+- On failure: keep the saved items with their date and an error note, and offer
+  "Try again" for that source. One broken source never blocks the others.
+
+There is no general refresh button and no background job. "Today" is the
+calendar date, because a strict 24-hour interval would drift later every day.
+
+## Technology
+
+- Kotlin and Jetpack Compose, one module, one screen.
+- Target phone: Samsung Galaxy A15. Minimum Android version: 10 (API 29).
+- OkHttp for requests, with at most 8 Hacker News requests at a time.
+- jsoup to parse RSS and to turn HTML into plain text.
+- kotlinx.serialization; one JSON file for news and one for comment summaries in
+  the app's private storage, written to a temporary name and then renamed.
+- ONNX Runtime for Android for the embedding model.
+- Only permission: internet access.
+
+## Untrusted content
+
+Feeds and comments are shown as plain text only, and only `http(s)` links are
+opened. For the Guardian, only the first paragraph of the description is kept,
+because the rest is article text.
+
+## Hacker News
+
+- **List:** the top 60 posts, matching the first two front pages, with points,
+  comment count and links to both article and discussion. Ask/Show HN posts also
+  show a shortened version of their text.
+- **Top comment:** the first comment in Hacker News order, shortened to 300
+  characters, under each post. This costs one more request per post.
+- **Digest:** 15 bullets from the top 100 posts.
+- **Comment summary:** on request, for one post at a time.
+
+### How the digest works
+
+Group similar titles instead of generating prose:
+
+1. Remove prefixes such as "Show HN:", which would make unrelated posts look
+   similar.
+2. Embed each title with `all-MiniLM-L6-v2` (ONNX, quantized, 23 MB). Titles are
+   processed one at a time, because the quantized model gives slightly different
+   results for batches.
+3. Group the titles by average cosine similarity, from 0.45. At 0.4 and below,
+   unrelated titles were joined on the test day; at 0.5, related ones were split.
+4. Rank groups and single posts together by total points and keep 15.
+5. Show the most central title of each, plus "+N related". Tapping shows the
+   posts.
+
+The model and its vocabulary are part of the app. If the model fails, every post
+counts as its own group. On a laptop, 100 titles took about 0.4 s.
+
+### How comment summaries work
+
+The bullets are real sentences from comments, not newly written text.
+
+1. Take up to 300 comments: top-level comments in Hacker News order, then the
+   replies level by level. Comment scores are not public, so this order is the
+   closest thing to "top-rated".
+2. Keep up to three complete sentences per comment, 50-280 characters long,
+   without quotes, code and links.
+3. Embed them and repeatedly pick the sentence closest to the comments not yet
+   represented. Questions and sentences starting with words such as "This" or
+   "They" count less, because they are hard to understand alone.
+4. Show one bullet per ten comments with usable sentences, at least 5 and at
+   most 15 if there is enough text, with the number of similar comments. Tapping
+   one opens the comment.
+
+Summaries are made only when asked for and kept until the end of the day. A
+discussion with 252 comments took about 2 s on a laptop, plus 3 s to download.
+The result gives an impression of the discussion; some sentences still lack
+context. A proper written summary would need a large language model.
+
+Alternative: a summarization model such as `distilbart-cnn-6-6`. It is a 284 MB
+download, is made for article prose rather than lists of unrelated titles, and
+can state things no post said. Its output was not tested.
+
+## Screen
+
+Three tabs: Hacker News (digest first, then the list), Guardian and
+Tages-Anzeiger. Each entry shows title and abstract; tapping opens the article
+in the browser. The time of the last update is shown at the top. Each newspaper
+stays in its own language. Light and dark follow the system setting.
+
+## Build and installation
+
+- Java 17 and the Android command-line tools, installed in the home folder. The
+  laptop's existing Java 18 early-access build stays untouched.
+- No Android Studio and no emulator, because the laptop has only about 8 GB of
+  free disk space. Tools and build files are estimated at 3-4 GB. Testing
+  happens on the phone.
+- Install over USB with `adb`. On the phone this needs USB debugging, and
+  possibly Samsung's Auto Blocker turned off during installation.
+- The app is signed with the laptop's debug key, `~/.android/debug.keystore`.
+  Without that file, an update requires uninstalling the app first.
+
+## Tests
+
+- Small made-up feeds: parsing, HTML removal, unsafe links.
+- Refresh rule with a fake clock: done today, new day, failed source, damaged
+  file.
+- Fetching from a local test server: ranking, removed posts, errors.
+- Tokenizer and embeddings compared with reference values from transformers.js,
+  because a mismatch would silently give bad groups.
+- Grouping and sentence choice with fixed vectors.
+- Optional checks against the real sites; see the README.
+- By hand on the A15: first start, offline start, look of the screen, and time
+  for the digest and a comment summary.
+
+## Assumption
+
+"Latest two pages" of Hacker News means the front page, not `/newest`.
