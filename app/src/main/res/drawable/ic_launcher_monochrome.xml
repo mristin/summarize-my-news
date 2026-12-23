@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The newspaper in one color, for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M35,30H66A3,3 0 0 1 69,33V75A3,3 0 0 1 66,78H35A3,3 0 0 1 32,75V33A3,3 0 0 1 35,30ZM38,35.5H63A1,1 0 0 1 64,36.5V41A1,1 0 0 1 63,42H38A1,1 0 0 1 37,41V36.5A1,1 0 0 1 38,35.5ZM53,47H63A1,1 0 0 1 64,48V49A1,1 0 0 1 63,50H53A1,1 0 0 1 52,49V48A1,1 0 0 1 53,47ZM53,52H63A1,1 0 0 1 64,53V54A1,1 0 0 1 63,55H53A1,1 0 0 1 52,54V53A1,1 0 0 1 53,52ZM53,57H63A1,1 0 0 1 64,58V59A1,1 0 0 1 63,60H53A1,1 0 0 1 52,59V58A1,1 0 0 1 53,57ZM38,65H63A1,1 0 0 1 64,66V67A1,1 0 0 1 63,68H38A1,1 0 0 1 37,67V66A1,1 0 0 1 38,65ZM38,70H55A1,1 0 0 1 56,71V72A1,1 0 0 1 55,73H38A1,1 0 0 1 37,72V71A1,1 0 0 1 38,70ZM38,47H48A1,1 0 0 1 49,48V59A1,1 0 0 1 48,60H38A1,1 0 0 1 37,59V48A1,1 0 0 1 38,47Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M71,40H73A3,3 0 0 1 76,43V75A3,3 0 0 1 73,78H71Z" />
+</vector>
