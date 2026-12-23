@@ -7,6 +7,12 @@ News, and the full columns of Aleksej
 Kišjuhas, Marko Vidojković and Marko Šelić Marčelo. It fetches news once a day, when first opened.
 For Hacker News it can also summarize the comments of a post on the phone. See [DESIGN.md](DESIGN.md).
 
+## Screenshots
+
+| Hacker News | An opened post | The Guardian | Dark mode |
+|---|---|---|---|
+| <img src="docs/screenshots/hacker-news.png" width="200" alt="Hacker News posts with short previews"> | <img src="docs/screenshots/hacker-news-open.png" width="200" alt="A Hacker News post with its full text and top comment"> | <img src="docs/screenshots/guardian.png" width="200" alt="Titles and abstracts from The Guardian"> | <img src="docs/screenshots/dark.png" width="200" alt="The Hacker News tab in dark mode"> |
+
 ## Build
 
 You need Java 17, Gradle 9.9 and the Android SDK (platform 37.2, build tools
