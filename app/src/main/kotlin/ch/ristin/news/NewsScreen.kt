@@ -45,9 +45,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-/** The first two pages of Hacker News. */
-private const val HN_LISTED_POSTS = 60
-
 @Composable
 fun NewsTheme(content: @Composable () -> Unit) =
     MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = content)
@@ -76,15 +73,6 @@ fun NewsScreen(
             LazyColumn(Modifier.fillMaxSize(), listStates[selected]) {
                 item { Status(view, onRetry = { onRetry(source) }) }
                 val items = view.saved?.news?.items.orEmpty()
-                val digest = view.saved?.news?.digest.orEmpty()
-                if (digest.isNotEmpty()) {
-                    val posts = items.associateBy { it.hn?.id }
-                    item { Heading("In brief") }
-                    items(digest) { bullet ->
-                        Bullet(bullet, bullet.postIds.mapNotNull(posts::get), comments, onLoadComments)
-                    }
-                    item { Heading("Front page") }
-                }
                 val columns = view.saved?.news?.columns.orEmpty()
                 if (columns.isNotEmpty()) {
                     items(columns.groupBy { it.author.orEmpty() }.toList()) { (author, texts) ->
@@ -92,9 +80,8 @@ fun NewsScreen(
                     }
                     if (items.any { it.author == null }) item { Heading("News") }
                 }
-                val listed = if (source == Source.HACKER_NEWS) items.take(HN_LISTED_POSTS) else items
                 // A tab with several sites names each of them.
-                listed.groupBy { it.author }.forEach { (site, entries) ->
+                items.groupBy { it.author }.forEach { (site, entries) ->
                     if (site != null) item { Heading(site) }
                     items(entries) {
                         if (it.fullText != null) ColumnEntry(it) else NewsEntry(it, comments, onLoadComments)
@@ -184,26 +171,6 @@ private fun BrowserButton(item: NewsItem) {
 private fun BulletText(text: String, modifier: Modifier, style: TextStyle) = Row(modifier) {
     Text("•", Modifier.width(16.dp), style = style)
     Text(text, style = style)
-}
-
-/** One line of the digest; tapping it shows the posts behind it. */
-@Composable
-private fun Bullet(
-    bullet: DigestBullet, posts: List<NewsItem>, comments: Map<Long, CommentView>, onLoadComments: (Long) -> Unit,
-) {
-    var open by rememberSaveable(bullet.title) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
-        val related = if (posts.size > 1) "  (+${posts.size - 1} related)" else ""
-        BulletText(
-            "${bullet.title}$related",
-            Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        if (open) {
-            Column(Modifier.padding(start = 16.dp)) { posts.forEach { NewsEntry(it, comments, onLoadComments) } }
-            HorizontalDivider()
-        }
-    }
 }
 
 @Composable

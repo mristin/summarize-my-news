@@ -23,7 +23,7 @@ class NewsApp : Application() {
     val news by lazy {
         NewsRepository(File(filesDir, "news.json"), scope) { source ->
             when (source) {
-                Source.HACKER_NEWS -> fetcher.hackerNews().let { News(it, digest(it)) }
+                Source.HACKER_NEWS -> News(fetcher.hackerNews())
                 Source.GUARDIAN -> News(fetcher.guardian())
                 Source.TAGES_ANZEIGER -> News(fetcher.tagesAnzeiger())
                 Source.DANAS -> News(fetcher.danas(), columns = fetcher.danasColumns())
@@ -49,22 +49,6 @@ class NewsApp : Application() {
             withContext(Dispatchers.Default) { makeCommentDigest(sentences, vectors) }.also {
                 Log.i(TAG, "comments: fetch ${fetched - begin} ms, ${sentences.size} sentences in ${System.currentTimeMillis() - fetched} ms")
             }
-        }
-    }
-
-    private suspend fun digest(posts: List<NewsItem>): List<DigestBullet> {
-        val begin = System.currentTimeMillis()
-        return try {
-            val vectors = model.embed(posts.map { titleForEmbedding(it.title) })
-            makeDigest(posts, vectors).also {
-                Log.i(TAG, "digest: ${posts.size} titles in ${System.currentTimeMillis() - begin} ms")
-            }
-        } catch (e: OrtException) {
-            Log.w(TAG, "digest without model", e)
-            makeSimpleDigest(posts)
-        } catch (e: LinkageError) {
-            Log.w(TAG, "digest without model", e)
-            makeSimpleDigest(posts)
         }
     }
 

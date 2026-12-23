@@ -47,7 +47,7 @@ class NewsFetcherTest {
     fun hackerNewsKeepsRankingAndSkipsRemovedPosts() = runBlocking {
         answer("/hn/topstories.json", "[3,1,2,4]")
         answer("/hn/item/3.json", """{"id":3,"title":"Third","url":"https://example.com/3","score":7,"descendants":2,"time":10,"type":"story"}""")
-        answer("/hn/item/1.json", """{"id":1,"title":"Ask HN: Why?","text":"a &amp; b<p>${"word ".repeat(100)}"}""")
+        answer("/hn/item/1.json", """{"id":1,"title":"Ask HN: Why?","text":"a &amp; b<p>${"word ".repeat(500)}"}""")
         answer("/hn/item/2.json", "null")
         answer("/hn/item/4.json", """{"id":4,"title":"Dead","dead":true}""")
 
@@ -57,16 +57,16 @@ class NewsFetcherTest {
         assertEquals(HnInfo(3, 7, 2), items[0].hn)
         assertEquals(10_000L, items[0].publishedAtMillis)
         assertEquals("https://news.ycombinator.com/item?id=1", items[1].url)
-        assertTrue(items[1].abstract!!.startsWith("a & b word"))
-        assertTrue(items[1].abstract!!.length <= 301 && items[1].abstract!!.endsWith("…"))
+        assertTrue(items[1].abstract!!.startsWith("a & b\n\nword word"))
+        assertTrue(items[1].abstract!!.length in 2040..2048 && items[1].abstract!!.endsWith("…"))
     }
 
     @Test
-    fun hackerNewsAsksForAtMost100Posts() = runBlocking {
+    fun hackerNewsAsksForAtMost60Posts() = runBlocking {
         answer("/hn/topstories.json", (1..500).toList().toString())
         for (i in 1..500) answer("/hn/item/$i.json", """{"id":$i,"title":"Post $i"}""")
-        assertEquals((1..100).map { "Post $it" }, fetcher().hackerNews().map { it.title })
-        assertEquals(101, server.requestCount)
+        assertEquals((1..60).map { "Post $it" }, fetcher().hackerNews().map { it.title })
+        assertEquals(61, server.requestCount)
     }
 
     @Test
@@ -159,7 +159,7 @@ class NewsFetcherTest {
         // Comment 20 cannot be fetched.
         answer("/hn/item/3.json", """{"id":3,"title":"C","kids":[20]}""")
         assertEquals(
-            listOf(TopComment(11, "Best & first more"), null, null),
+            listOf(TopComment(11, "Best & first\n\nmore"), null, null),
             fetcher().hackerNews().map { it.hn!!.topComment },
         )
     }

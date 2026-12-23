@@ -14,9 +14,10 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-private const val HN_POSTS = 100
+/** The first two pages of Hacker News. */
+private const val HN_POSTS = 60
 private const val HN_PARALLEL_REQUESTS = 8
-private const val HN_TEXT_LENGTH = 300
+private const val HN_TEXT_LENGTH = 2048
 private const val HN_COMMENTS = 300
 private const val MIN_TEXT_BESIDE_LINKS = 50
 private const val VLAST_ENGLISH_ARTICLES = 10
@@ -183,7 +184,7 @@ private data class HnItem(
     val dead: Boolean = false,
     val deleted: Boolean = false,
 ) {
-    private val shortText get() = text?.let(::htmlToText)?.let(::withoutLinks)?.let(::shorten)
+    private val shortText get() = text?.let(::hnParagraphs)?.let(::shorten)
 
     fun toTopComment(): TopComment? = if (dead || deleted) null else shortText?.let { TopComment(id, it) }
 
@@ -214,6 +215,10 @@ internal fun withoutLinks(text: String): String? {
     return rest.takeIf { it.length >= minLength }
 }
 
+/** Hacker News separates paragraphs with "<p>". Those that are only links are left out. */
+private fun hnParagraphs(html: String): String? =
+    html.split("<p>").mapNotNull { withoutLinks(htmlToText(it)) }.joinToString("\n\n").ifEmpty { null }
+
 private fun shorten(text: String) =
     if (text.length <= HN_TEXT_LENGTH) text
-    else text.take(HN_TEXT_LENGTH).substringBeforeLast(' ') + "…"
+    else text.take(HN_TEXT_LENGTH - 1).substringBeforeLast(' ').trimEnd() + "…"

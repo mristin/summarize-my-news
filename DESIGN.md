@@ -11,9 +11,8 @@ Status: implemented, but not yet tried on the phone. Measurements are from
 
 - Skim titles and abstracts on the phone; tap through only when interested.
 - New content once a day, not more often.
-- Condense the top 100 Hacker News posts into 15 bullet points, and the comments
-  of a chosen post into up to 15, computed on the phone without a large language
-  model.
+- Condense the comments of a chosen Hacker News post into up to 15 bullet points,
+  computed on the phone without a large language model.
 
 Not goals: full articles (except the columns below), news history, notifications, Play Store release.
 
@@ -50,7 +49,8 @@ Hacker News has no abstracts: only 20 of the top 100 posts had any text.
 
 When the app is opened or returns to the foreground, for each source:
 
-- Already fetched today (local date): show the saved items, make no request.
+- Already fetched today (local date): show the saved items, make no request. An
+  app update that keeps more text fetches them once more.
 - Otherwise: show the saved items at once, fetch in the background, then update.
 - On failure: keep the saved items with their date and an error note, and offer
   "Try again" for that source. One broken source never blocks the others.
@@ -100,29 +100,10 @@ because the rest is article text.
 
 - **List:** the top 60 posts, matching the first two front pages, with points,
   comment count and links to both article and discussion. Ask/Show HN posts also
-  show a shortened version of their text.
-- **Top comment:** the first comment in Hacker News order, shortened to 300
+  show their text, up to 2048 characters.
+- **Top comment:** the first comment in Hacker News order, up to 2048
   characters, under each post. This costs one more request per post.
-- **Digest:** 15 bullets from the top 100 posts.
 - **Comment summary:** on request, for one post at a time.
-
-### How the digest works
-
-Group similar titles instead of generating prose:
-
-1. Remove prefixes such as "Show HN:", which would make unrelated posts look
-   similar.
-2. Embed each title with `all-MiniLM-L6-v2` (ONNX, quantized, 23 MB). Titles are
-   processed one at a time, because the quantized model gives slightly different
-   results for batches.
-3. Group the titles by average cosine similarity, from 0.45. At 0.4 and below,
-   unrelated titles were joined on the test day; at 0.5, related ones were split.
-4. Rank groups and single posts together by total points and keep 15.
-5. Show the most central title of each, plus "+N related". Tapping shows the
-   posts.
-
-The model and its vocabulary are part of the app. If the model fails, every post
-counts as its own group. On a laptop, 100 titles took about 0.4 s.
 
 ### How comment summaries work
 
@@ -133,7 +114,9 @@ The bullets are real sentences from comments, not newly written text.
    closest thing to "top-rated".
 2. Keep up to three complete sentences per comment, 50-280 characters long,
    without quotes, code and links.
-3. Embed them and repeatedly pick the sentence closest to the comments not yet
+3. Embed them with `all-MiniLM-L6-v2` (ONNX, quantized, 23 MB, part of the app),
+   one at a time, because the quantized model gives slightly different results
+   for batches. Then repeatedly pick the sentence closest to the comments not yet
    represented. Questions and sentences starting with words such as "This" or
    "They" count less, because they are hard to understand alone.
 4. Show one bullet per ten comments with usable sentences, at least 5 and at
@@ -151,7 +134,7 @@ can state things no post said. Its output was not tested.
 
 ## Screen
 
-Seven tabs in a row that scrolls sideways: HN (digest first, then the list),
+Seven tabs in a row that scrolls sideways: HN,
 Guardian, Tagi (Tages-Anzeiger), Danas, Kazakhstan, Eurasia and Chile. Each
 entry shows title and abstract and ends with an "Open in browser" button. For
 Hacker News it opens the discussion, which links to the article. Tapping the
@@ -178,11 +161,11 @@ dark follow the system setting.
   file.
 - Fetching from a local test server: ranking, removed posts, errors.
 - Tokenizer and embeddings compared with reference values from transformers.js,
-  because a mismatch would silently give bad groups.
-- Grouping and sentence choice with fixed vectors.
+  because a mismatch would silently give bad summaries.
+- Sentence choice with fixed vectors.
 - Optional checks against the real sites; see the README.
 - By hand on the A15: first start, offline start, look of the screen, and time
-  for the digest and a comment summary.
+  for a comment summary.
 
 ## Assumption
 

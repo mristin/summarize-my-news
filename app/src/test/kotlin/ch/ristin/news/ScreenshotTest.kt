@@ -3,7 +3,6 @@ package ch.ristin.news
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -11,7 +10,6 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
@@ -44,9 +42,8 @@ class ScreenshotDataTest {
         Embedder(model, File(assets, "vocab.txt").readLines()).use { embedder ->
             val fetcher = NewsFetcher()
             val posts = fetcher.hackerNews()
-            val digest = makeDigest(posts, posts.map { embedder.embed(titleForEmbedding(it.title)) })
             val news = mapOf(
-                Source.HACKER_NEWS to News(posts, digest),
+                Source.HACKER_NEWS to News(posts),
                 Source.GUARDIAN to News(fetcher.guardian()),
                 Source.TAGES_ANZEIGER to News(fetcher.tagesAnzeiger()),
                 Source.DANAS to News(fetcher.danas(), columns = fetcher.danasColumns()),
@@ -54,7 +51,7 @@ class ScreenshotDataTest {
                 Source.EURASIANET to News(fetcher.eurasianet()),
                 Source.CHILE to fetcher.chile(),
             )
-            val discussed = posts.take(60).maxBy { it.hn!!.comments }.hn!!.id
+            val discussed = posts.maxBy { it.hn!!.comments }.hn!!.id
             val sentences = sentences(fetcher.comments(discussed))
             val comments = makeCommentDigest(sentences, sentences.map { embedder.embed(it.text) })
             val now = System.currentTimeMillis()
@@ -98,9 +95,6 @@ class ScreenshotTest {
         File(directory, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun scrollTo(text: String) =
-        compose.onNode(hasScrollToNodeAction() and !hasText("Guardian")).performScrollToNode(hasText(text))
-
     private fun openTab(source: Source) =
         compose.onNode(hasText(source.label) and isSelectable()).performScrollTo().performClick()
 
@@ -111,16 +105,6 @@ class ScreenshotTest {
     fun hackerNews() {
         show()
         save("1-hacker-news")
-        val group = data.news.getValue(Source.HACKER_NEWS).news.digest.first { it.postIds.size > 1 }
-        click(group.title)
-        save("2-hacker-news-group-open")
-    }
-
-    @Test
-    fun hackerNewsFrontPage() {
-        show()
-        scrollTo("Front page")
-        save("3-hacker-news-front-page")
     }
 
     @Test

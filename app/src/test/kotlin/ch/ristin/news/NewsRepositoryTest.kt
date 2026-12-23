@@ -79,6 +79,18 @@ class NewsRepositoryTest {
     }
 
     @Test
+    fun newsFromAnOlderVersionIsShownButFetchedAgain() {
+        open()
+        file.writeText(file.readText().replace(",\"version\":2", ""))
+        broken += Source.GUARDIAN
+        assertEquals("GUARDIAN on 2026-12-22", open().title(Source.GUARDIAN))
+        assertEquals(Source.entries, fetched)
+        broken.clear()
+        open()
+        assertEquals(listOf(Source.GUARDIAN), fetched)
+    }
+
+    @Test
     fun damagedFileIsReplaced() {
         file.writeText("{\"GUARDIAN\": oops")
         assertNotNull(open().getValue(Source.GUARDIAN).saved)

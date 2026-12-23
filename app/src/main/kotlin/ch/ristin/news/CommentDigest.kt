@@ -74,3 +74,9 @@ fun makeCommentDigest(sentences: List<Sentence>, vectors: List<FloatArray>): Lis
     }
     return bullets
 }
+
+internal fun dot(a: FloatArray, b: FloatArray): Float {
+    var sum = 0f
+    for (i in a.indices) sum += a[i] * b[i]
+    return sum
+}

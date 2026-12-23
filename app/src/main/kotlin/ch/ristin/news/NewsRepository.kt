@@ -30,13 +30,16 @@ enum class Source(val label: String) {
 @Serializable
 data class News(
     val items: List<NewsItem>,
-    val digest: List<DigestBullet> = emptyList(),
     /** Opinion pieces with author and full text, grouped by author, newest first. */
     val columns: List<NewsItem> = emptyList(),
 )
 
+/** Increase this when the app keeps more of the news, so that today's news is fetched again after an update. */
+private const val NEWS_VERSION = 2
+
+/** Files from before there were versions count as version 1. */
 @Serializable
-data class SavedNews(val fetchedAtMillis: Long, val news: News)
+data class SavedNews(val fetchedAtMillis: Long, val news: News, val version: Int = 1)
 
 data class SourceView(
     val saved: SavedNews? = null,
@@ -61,16 +64,16 @@ class NewsRepository(
     }
     val views: StateFlow<Map<Source, SourceView>> = mutableViews.asStateFlow()
 
-    /** Fetches every source that has no news from today yet and is not being fetched already. */
+    /** Fetches every source that has no news from today and this version of the app yet and is not being fetched already. */
     fun refresh() = Source.entries.forEach(::refresh)
 
     fun refresh(source: Source) {
         val view = views.value.getValue(source)
-        if (view.loading || view.saved?.isFromToday() == true) return
+        if (view.loading || view.saved?.isCurrent() == true) return
         change(source) { it.copy(loading = true, error = null) }
         scope.launch {
             try {
-                val news = SavedNews(now().toInstant().toEpochMilli(), fetch(source))
+                val news = SavedNews(now().toInstant().toEpochMilli(), fetch(source), NEWS_VERSION)
                 change(source) { SourceView(news) }
             } catch (e: IOException) {
                 fail(source, e)
@@ -83,7 +86,8 @@ class NewsRepository(
         }
     }
 
-    private fun SavedNews.isFromToday(): Boolean {
+    private fun SavedNews.isCurrent(): Boolean {
+        if (version != NEWS_VERSION) return false
         val now = now()
         return Instant.ofEpochMilli(fetchedAtMillis).atZone(now.zone).toLocalDate() == now.toLocalDate()
     }
