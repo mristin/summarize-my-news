@@ -6,9 +6,11 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -144,23 +148,33 @@ private fun AuthorColumns(author: String, columns: List<NewsItem>) {
 private fun ColumnEntry(item: NewsItem) {
     var open by rememberSaveable(item.url) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        Column(
-            Modifier.fillMaxWidth().clickable(enabled = item.fullText != null) { open = !open }
-                .padding(vertical = 8.dp)
-        ) {
-            Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            item.publishedAtMillis?.let { Text(formatDate(it), style = MaterialTheme.typography.labelMedium) }
-            if (!open) item.abstract?.let {
-                Text(
-                    it, Modifier.padding(top = 4.dp), maxLines = 3, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+        Selectable {
+            Column(
+                Modifier.fillMaxWidth().onTap(enabled = item.fullText != null) { open = !open }
+                    .padding(vertical = 8.dp)
+            ) {
+                Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                item.publishedAtMillis?.let { Text(formatDate(it), style = MaterialTheme.typography.labelMedium) }
+                if (!open) item.abstract?.let {
+                    Text(
+                        it, Modifier.padding(top = 4.dp), maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
+            if (open) Text(item.fullText.orEmpty(), style = MaterialTheme.typography.bodyLarge)
         }
-        if (open) Text(item.fullText.orEmpty(), style = MaterialTheme.typography.bodyLarge)
         BrowserButton(item)
     }
 }
+
+/** Text that can be selected with a long press, for example to translate it. */
+@Composable
+private fun Selectable(content: @Composable ColumnScope.() -> Unit) = SelectionContainer { Column(content = content) }
+
+/** Like [clickable], but the end of a long press, which selects text, does not count as a tap. */
+private fun Modifier.onTap(enabled: Boolean = true, action: () -> Unit) =
+    combinedClickable(enabled, onLongClick = {}, hapticFeedbackEnabled = false, onClick = action)
 
 /** A button that starts at the same left edge as the text around it. */
 @Composable
@@ -177,16 +191,18 @@ private fun BrowserButton(item: NewsItem) {
 /** All lines start to the right of the bullet. */
 @Composable
 private fun BulletText(text: String, modifier: Modifier, style: TextStyle) = Row(modifier) {
-    Text("•", Modifier.width(16.dp), style = style)
+    DisableSelection { Text("•", Modifier.width(16.dp), style = style) }
     Text(text, style = style)
 }
 
 @Composable
 private fun NewsEntry(item: NewsItem) {
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
-        Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        item.abstract?.let {
-            Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
+        Selectable {
+            Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            item.abstract?.let {
+                Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
+            }
         }
         BrowserButton(item)
     }
@@ -199,17 +215,19 @@ private fun HnEntry(item: NewsItem, hn: HnInfo, comments: CommentView?, onLoadCo
     var open by rememberSaveable(hn.id) { mutableStateOf(false) }
     fun shown(text: String) = if (open) text else shorten(text.replace("\n\n", " "), HN_PREVIEW_LENGTH)
     Column(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            item.abstract?.let { Text(shown(it), style = MaterialTheme.typography.bodyMedium) }
-            hn.topComment?.let {
-                Text(
-                    "Top comment: “${shown(it.text)}”",
-                    fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodyMedium,
-                )
+        Selectable {
+            Column(
+                Modifier.fillMaxWidth().onTap { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                item.abstract?.let { Text(shown(it), style = MaterialTheme.typography.bodyMedium) }
+                hn.topComment?.let {
+                    Text(
+                        "Top comment: “${shown(it.text)}”",
+                        fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
         if (open) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
@@ -243,15 +261,17 @@ private fun CommentSummary(hn: HnInfo, view: CommentView?, onLoad: (Long) -> Uni
         }
         is CommentView.Ready -> {
             if (view.bullets.isEmpty()) Text("Too little text to summarize.", style = style)
-            view.bullets.forEach { bullet ->
-                val similar = if (bullet.similar > 0) "  (${bullet.similar} similar)" else ""
-                BulletText(
-                    "“${bullet.text}”$similar",
-                    Modifier.fillMaxWidth()
-                        .clickable { openInBrowser(context, hnUrl(bullet.commentId)) }
-                        .padding(vertical = 6.dp),
-                    style = style,
-                )
+            Selectable {
+                view.bullets.forEach { bullet ->
+                    val similar = if (bullet.similar > 0) "  (${bullet.similar} similar)" else ""
+                    BulletText(
+                        "“${bullet.text}”$similar",
+                        Modifier.fillMaxWidth()
+                            .onTap { openInBrowser(context, hnUrl(bullet.commentId)) }
+                            .padding(vertical = 6.dp),
+                        style = style,
+                    )
+                }
             }
         }
     }

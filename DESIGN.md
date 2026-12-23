@@ -140,7 +140,8 @@ entry shows title and abstract and ends with an "Open in browser" button.
 Tapping the entry itself only shows more text, if the app has it. For
 Hacker News, up to 100 characters each of the text and the top comment are shown
 for skimming; tapping the entry shows them in full, with points and buttons.
-There the browser opens the discussion, which links to the article. The time of the last
+There the browser opens the discussion, which links to the article. A long press
+selects text, to copy it or to translate it with another app. The time of the last
 update is shown at the top. Each newspaper stays in its own language. Light and
 dark follow the system setting.
 

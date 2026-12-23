@@ -1,28 +1,45 @@
 package ch.ristin.news
 
 import android.content.Intent
+import android.widget.Magnifier
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 
 private val LONG_COMMENT = "word ".repeat(100) + "\n\nthe end"
 
+/** Android enlarges the text under the finger while selecting, which Robolectric cannot draw. */
+@Implements(Magnifier::class)
+class NoMagnifier {
+    @Implementation fun show(x: Float, y: Float) = Unit
+    @Implementation fun show(x: Float, y: Float, magnifierX: Float, magnifierY: Float) = Unit
+    @Implementation fun update() = Unit
+    @Implementation fun dismiss() = Unit
+}
+
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w384dp-h832dp", application = android.app.Application::class)
+@Config(sdk = [35], qualifiers = "w384dp-h832dp", application = android.app.Application::class, shadows = [NoMagnifier::class])
 class NewsScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
@@ -36,6 +53,26 @@ class NewsScreenTest {
     )
 
     private fun startedIntent(): Intent? = shadowOf(compose.activity).nextStartedActivity
+
+    @Test
+    fun longPressSelectsTextWithoutOpeningTheEntry() {
+        compose.setContent {
+            NewsTheme {
+                NewsScreen(
+                    Source.entries.associateWith { SourceView(SavedNews(0, News(listOf(article(it))))) },
+                    emptyMap(), onRetry = {}, onLoadComments = {},
+                )
+            }
+        }
+        for ((source, hidden) in listOf(Source.HACKER_NEWS to "Open in browser", Source.CHILE to "The text")) {
+            compose.onNode(hasText(source.label) and isSelectable()).performScrollTo().performClick()
+            compose.onAllNodes(isPopup()).assertCountEquals(0)
+            compose.onNodeWithText("Title ${source.name}", substring = true).performTouchInput { longClick(Offset(20f, 20f)) }
+            compose.onAllNodes(hasText(hidden)).assertCountEquals(0)
+            // The handles at both ends of the selection.
+            assertTrue(compose.onAllNodes(isPopup()).fetchSemanticsNodes().size >= 2)
+        }
+    }
 
     @Test
     fun everySourceHasTheSameBrowserButton() {
