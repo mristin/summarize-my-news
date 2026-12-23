@@ -7,6 +7,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+
+/** How much of a Hacker News text and of its top comment is shown before tapping. */
+private const val HN_PREVIEW_LENGTH = 100
 
 @Composable
 fun NewsTheme(content: @Composable () -> Unit) =
@@ -84,7 +88,11 @@ fun NewsScreen(
                 items.groupBy { it.author }.forEach { (site, entries) ->
                     if (site != null) item { Heading(site) }
                     items(entries) {
-                        if (it.fullText != null) ColumnEntry(it) else NewsEntry(it, comments, onLoadComments)
+                        when {
+                            it.hn != null -> HnEntry(it, it.hn, comments[it.hn.id], onLoadComments)
+                            it.fullText != null -> ColumnEntry(it)
+                            else -> NewsEntry(it)
+                        }
                         HorizontalDivider()
                     }
                 }
@@ -174,32 +182,46 @@ private fun BulletText(text: String, modifier: Modifier, style: TextStyle) = Row
 }
 
 @Composable
-private fun NewsEntry(item: NewsItem, comments: Map<Long, CommentView>, onLoadComments: (Long) -> Unit) {
-    val context = LocalContext.current
+private fun NewsEntry(item: NewsItem) {
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
         Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         item.abstract?.let {
             Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
         }
-        item.hn?.let { hn ->
+        BrowserButton(item)
+    }
+}
+
+/** The title and the beginnings of the text and the top comment, to skim; tapping it shows everything. */
+@Composable
+private fun HnEntry(item: NewsItem, hn: HnInfo, comments: CommentView?, onLoadComments: (Long) -> Unit) {
+    val context = LocalContext.current
+    var open by rememberSaveable(hn.id) { mutableStateOf(false) }
+    fun shown(text: String) = if (open) text else shorten(text.replace("\n\n", " "), HN_PREVIEW_LENGTH)
+    Column(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            item.abstract?.let { Text(shown(it), style = MaterialTheme.typography.bodyMedium) }
+            hn.topComment?.let {
+                Text(
+                    "Top comment: “${shown(it.text)}”",
+                    fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        if (open) Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
             Text(
                 "${hn.points} points · ${hn.comments} comments",
                 Modifier.clickable { openInBrowser(context, hn.discussionUrl) }.padding(vertical = 8.dp),
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelLarge,
             )
-            hn.topComment?.let { comment ->
-                Text(
-                    "Top comment: “${comment.text}”",
-                    Modifier.fillMaxWidth().clickable { openInBrowser(context, hnUrl(comment.id)) }
-                        .padding(vertical = 4.dp),
-                    fontStyle = FontStyle.Italic,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            if (hn.comments > 0) CommentSummary(hn, comments[hn.id], onLoadComments)
+            if (hn.comments > 0) CommentSummary(hn, comments, onLoadComments)
+            BrowserButton(item)
         }
-        BrowserButton(item)
     }
 }
 

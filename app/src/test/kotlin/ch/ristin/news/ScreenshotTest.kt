@@ -105,6 +105,8 @@ class ScreenshotTest {
     fun hackerNews() {
         show()
         save("1-hacker-news")
+        click(data.news.getValue(Source.HACKER_NEWS).news.items.first().title)
+        save("2-hacker-news-open")
     }
 
     @Test
@@ -170,6 +172,7 @@ class ScreenshotTest {
             data.news + (Source.HACKER_NEWS to hackerNews.copy(news = News(post))), data.postId, data.comments,
         )
         show()
+        click(post.single().title)
         compose.onNodeWithText("Summarize comments").performClick()
         save("4-comment-summary")
     }

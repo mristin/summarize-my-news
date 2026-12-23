@@ -184,7 +184,7 @@ private data class HnItem(
     val dead: Boolean = false,
     val deleted: Boolean = false,
 ) {
-    private val shortText get() = text?.let(::hnParagraphs)?.let(::shorten)
+    private val shortText get() = text?.let(::hnParagraphs)?.let { shorten(it, HN_TEXT_LENGTH) }
 
     fun toTopComment(): TopComment? = if (dead || deleted) null else shortText?.let { TopComment(id, it) }
 
@@ -219,6 +219,6 @@ internal fun withoutLinks(text: String): String? {
 private fun hnParagraphs(html: String): String? =
     html.split("<p>").mapNotNull { withoutLinks(htmlToText(it)) }.joinToString("\n\n").ifEmpty { null }
 
-private fun shorten(text: String) =
-    if (text.length <= HN_TEXT_LENGTH) text
-    else text.take(HN_TEXT_LENGTH - 1).substringBeforeLast(' ').trimEnd() + "…"
+/** At most [length] characters, cut between words. */
+internal fun shorten(text: String, length: Int) =
+    if (text.length <= length) text else text.take(length - 1).substringBeforeLast(' ').trimEnd() + "…"

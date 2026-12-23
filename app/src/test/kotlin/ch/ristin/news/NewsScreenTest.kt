@@ -19,6 +19,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
+private val LONG_COMMENT = "word ".repeat(100) + "\n\nthe end"
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w384dp-h832dp", application = android.app.Application::class)
 class NewsScreenTest {
@@ -29,7 +31,7 @@ class NewsScreenTest {
     /** One article per source; those from Chile have text to read in the app. */
     private fun article(source: Source) = NewsItem(
         title = "Title ${source.name}", abstract = "Abstract", url = url(source), publishedAtMillis = null,
-        hn = if (source == Source.HACKER_NEWS) HnInfo(1, 2, 3) else null,
+        hn = if (source == Source.HACKER_NEWS) HnInfo(1, 2, 3, TopComment(4, LONG_COMMENT)) else null,
         fullText = if (source == Source.CHILE) "The text" else null,
     )
 
@@ -47,8 +49,19 @@ class NewsScreenTest {
         }
         for (source in Source.entries) {
             compose.onNode(hasText(source.label) and isSelectable()).performScrollTo().performClick()
-            compose.onAllNodes(hasText("Open in browser")).assertCountEquals(1)
+            if (source == Source.HACKER_NEWS) {
+                compose.onNodeWithText("Abstract").assertIsDisplayed()
+                val preview = "Top comment: “" + "word ".repeat(19).trim() + "…”"
+                compose.onNodeWithText(preview).assertIsDisplayed()
+                for (hidden in listOf("the end", "points", "Summarize", "Open in browser")) {
+                    compose.onAllNodes(hasText(hidden, substring = true)).assertCountEquals(0)
+                }
+            }
             compose.onNodeWithText("Title ${source.name}", substring = true).performClick()
+            compose.onAllNodes(hasText("Open in browser")).assertCountEquals(1)
+            if (source == Source.HACKER_NEWS) {
+                compose.onNodeWithText("the end", substring = true).assertIsDisplayed()
+            }
             assertNull("Tapping the article of $source", startedIntent())
             compose.onNodeWithText("Open in browser").performClick()
             val expected = if (source == Source.HACKER_NEWS) hnUrl(1) else url(source)
