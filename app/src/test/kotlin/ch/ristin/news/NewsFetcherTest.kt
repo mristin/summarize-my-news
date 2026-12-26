@@ -120,6 +120,25 @@ class NewsFetcherTest {
     }
 
     @Test
+    fun tagesAnzeigerAsksThePagesWhatIsSportsAndSendsCookiesBack() = runBlocking {
+        fun item(name: String) = "<item><title>$name</title><link>${server.url("/$name")}</link></item>"
+        answer("/ta", "<rss><channel>${listOf("ski", "politik", "missing").joinToString("") { item(it) }}</channel></rss>")
+        val pages = mapOf("/ski" to "sport", "/politik" to "schweiz")
+        val others = server.dispatcher
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val section = pages[request.path] ?: return others.dispatch(request)
+                return if (request.getHeader("Cookie") == "id=1") {
+                    MockResponse().setBody("""<a href="/sport">Sport</a><script>{"articleSection":"$section"}</script>""")
+                } else {
+                    MockResponse().setResponseCode(302).setHeader("Location", request.path!!).setHeader("Set-Cookie", "id=1; Path=/")
+                }
+            }
+        }
+        assertEquals(listOf("politik", "missing"), fetcher().tagesAnzeiger().map { it.title })
+    }
+
+    @Test
     fun linksAreRemovedFromHackerNewsTexts() {
         assertEquals(null, withoutLinks("https://example.com/a https://example.com/b... Launch - https://example.com (13 comments)"))
         assertEquals("Why?", withoutLinks("Why?"))

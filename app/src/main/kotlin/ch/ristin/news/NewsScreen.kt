@@ -18,15 +18,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,6 +70,10 @@ fun NewsScreen(
     var selected by rememberSaveable { mutableIntStateOf(0) }
     // One scroll position per tab, kept while switching between them.
     val listStates = Source.entries.map { rememberLazyListState() }
+    // How many days back each tab is; new news lead back to the first page.
+    val pages = Source.entries.map { tab ->
+        rememberSaveable(views.getValue(tab).saved?.fetchedAtMillis) { mutableIntStateOf(0) }
+    }
     val source = Source.entries[selected]
     val view = views.getValue(source)
 
@@ -80,29 +87,74 @@ fun NewsScreen(
             if (view.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             LazyColumn(Modifier.fillMaxSize(), listStates[selected]) {
                 item { Status(view, onRetry = { onRetry(source) }) }
-                val items = view.saved?.news?.items.orEmpty()
-                val columns = view.saved?.news?.columns.orEmpty()
-                if (columns.isNotEmpty()) {
-                    items(columns.groupBy { it.author.orEmpty() }.toList()) { (author, texts) ->
-                        AuthorColumns(author, texts)
+                view.saved?.let { saved ->
+                    val page = pages[selected].intValue.coerceAtMost(saved.earlier.size)
+                    if (page == 0) {
+                        newsOfOneDay(saved.news, comments, onLoadComments)
+                        if (saved.news.items.isEmpty()) item { NothingNew() }
+                    } else {
+                        val day = saved.earlier[page - 1]
+                        item { DayHeading(day.fetchedAtMillis) }
+                        newsOfOneDay(day.news, comments, onLoadComments)
                     }
-                    if (items.any { it.author == null }) item { Heading("News") }
-                }
-                // A tab with several sites names each of them.
-                items.groupBy { it.author }.forEach { (site, entries) ->
-                    if (site != null) item { Heading(site) }
-                    items(entries) {
-                        when {
-                            it.hn != null -> HnEntry(it, it.hn, comments[it.hn.id], onLoadComments)
-                            it.fullText != null -> ColumnEntry(it)
-                            else -> NewsEntry(it)
+                    item {
+                        DayButtons(hasPrevious = page < saved.earlier.size, hasNext = page > 0) { step ->
+                            pages[selected].intValue = page + step
+                            listStates[selected].requestScrollToItem(0)
                         }
-                        HorizontalDivider()
                     }
                 }
             }
         }
     }
+}
+
+private fun LazyListScope.newsOfOneDay(news: News, comments: Map<Long, CommentView>, onLoadComments: (Long) -> Unit) {
+    if (news.columns.isNotEmpty()) {
+        items(news.columns.groupBy { it.author.orEmpty() }.toList()) { (author, texts) ->
+            AuthorColumns(author, texts)
+        }
+        if (news.items.any { it.author == null }) item { Heading("News") }
+    }
+    // A tab with several sites names each of them.
+    news.items.groupBy { it.author }.forEach { (site, entries) ->
+        if (site != null) item { Heading(site) }
+        items(entries) {
+            when {
+                it.hn != null -> HnEntry(it, it.hn, comments[it.hn.id], onLoadComments)
+                it.fullText != null -> ColumnEntry(it)
+                else -> NewsEntry(it)
+            }
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun NothingNew() =
+    Text("No new articles.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+
+/** The end of a day; [onMove] gets how many days to go back. Buttons that lead nowhere are grey. */
+@Composable
+private fun DayButtons(hasPrevious: Boolean, hasNext: Boolean, onMove: (Int) -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(16.dp),
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton({ onMove(1) }, Modifier.weight(1f), enabled = hasPrevious) { Text("← Previous day") }
+        FilledTonalButton({ onMove(-1) }, Modifier.weight(1f), enabled = hasNext) { Text("Next day →") }
+    }
+    if (!hasPrevious) Text("No earlier days saved.", style = MaterialTheme.typography.labelMedium)
+}
+
+/** Tells which earlier day is shown. */
+@Composable
+private fun DayHeading(millis: Long) = Surface(
+    Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondaryContainer,
+) {
+    Text(
+        formatDate(millis), Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        style = MaterialTheme.typography.titleLarge,
+    )
 }
 
 @Composable

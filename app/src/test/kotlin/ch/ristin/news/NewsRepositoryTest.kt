@@ -33,7 +33,7 @@ class NewsRepositoryTest {
             repository = NewsRepository(file, this, { now }) { source ->
                 fetched += source
                 if (source in broken) throw IOException("offline")
-                News(listOf(NewsItem("$source on ${now.toLocalDate()}", url = "https://example.com")))
+                News(listOf(NewsItem("$source on ${now.toLocalDate()}", url = "https://example.com/${now.toLocalDate()}")))
             }
             repeat(times) { repository.refresh() }
         }
@@ -81,13 +81,70 @@ class NewsRepositoryTest {
     @Test
     fun newsFromAnOlderVersionIsShownButFetchedAgain() {
         open()
-        file.writeText(file.readText().replace(",\"version\":2", ""))
+        file.writeText(file.readText().replace(",\"version\":3", ""))
         broken += Source.GUARDIAN
         assertEquals("GUARDIAN on 2026-12-22", open().title(Source.GUARDIAN))
         assertEquals(Source.entries, fetched)
         broken.clear()
         open()
         assertEquals(listOf(Source.GUARDIAN), fetched)
+    }
+
+    private fun item(name: String) = NewsItem(name, url = "https://example.com/$name")
+
+    private fun news(vararg names: String) = News(names.map(::item))
+
+    private fun SavedNews.titles() = news.items.map { it.title }
+
+    @Test
+    fun onlyNewArticlesAreShownAndEarlierDaysAreKept() {
+        val first = addNews(null, news("a", "b"), now, false)
+        val second = addNews(first, news("c", "b", "a"), now.plusDays(1), false)
+        assertEquals(listOf("c"), second.titles())
+        assertEquals(listOf(news("a", "b")), second.earlier.map { it.news })
+        // Fetching again on the same day hides nothing.
+        val again = addNews(second, news("d", "c", "b"), now.plusDays(1), false)
+        assertEquals(listOf("d", "c"), again.titles())
+        assertEquals(second.earlier, again.earlier)
+        // "a" was missing for a day, and nothing is new.
+        val third = addNews(again, news("a", "d"), now.plusDays(2), false)
+        assertEquals(emptyList<String>(), third.titles())
+        assertEquals(listOf(news("d", "c"), news("a", "b")), third.earlier.map { it.news })
+    }
+
+    @Test
+    fun twentyDaysAreKeptButOldArticlesNeverBecomeNewAgain() {
+        var saved: SavedNews? = null
+        for (day in 0L..30L) saved = addNews(saved, news("always", "day$day"), now.plusDays(day), false)
+        assertEquals(listOf("day30"), saved!!.titles())
+        assertEquals((29 downTo 11).map { "day$it" }, saved.earlier.map { it.news.items.single().title })
+        assertEquals(21, saved.seen.size)
+    }
+
+    @Test
+    fun columnsOfDanasStay() {
+        val news = News(listOf(item("a")), columns = listOf(item("column")))
+        val danas = addNews(addNews(null, news, now, true), news, now.plusDays(1), true)
+        assertEquals(News(emptyList(), news.columns), danas.news)
+        assertEquals(listOf(news("a")), danas.earlier.map { it.news })
+        val other = addNews(addNews(null, news, now, false), news, now.plusDays(1), false)
+        assertEquals(News(emptyList()), other.news)
+        assertEquals(listOf(news), other.earlier.map { it.news })
+        assertEquals(listOf(Source.DANAS), Source.entries.filter { it.alwaysShowsColumns })
+    }
+
+    @Test
+    fun newsFromVersionsWithoutHistoryCountAsSeen() {
+        val old = SavedNews(now.toInstant().toEpochMilli(), news("a"), version = 2)
+        assertEquals(listOf("b"), addNews(old, news("a", "b"), now.plusDays(1), false).titles())
+        assertEquals(listOf("a", "b"), addNews(old, news("a", "b"), now, false).titles())
+    }
+
+    @Test
+    fun articlesAreRecognizedByTheirNumber() {
+        fun key(url: String) = NewsItem("", url = url).key
+        assertEquals(key("https://example.com/ticker-40-514789244253"), key("https://example.com/ticker-new-41-514789244253"))
+        assertEquals("https://example.com/review-2026", key("https://example.com/review-2026"))
     }
 
     @Test

@@ -4,9 +4,13 @@ import android.content.Intent
 import android.widget.Magnifier
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -14,6 +18,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -72,6 +77,34 @@ class NewsScreenTest {
             // The handles at both ends of the selection.
             assertTrue(compose.onAllNodes(isPopup()).fetchSemanticsNodes().size >= 2)
         }
+    }
+
+    @Test
+    fun buttonsAtTheEndMoveBetweenDays() {
+        fun day(name: String) = News((1..30).map { NewsItem("$name $it", url = "https://example.com/$name/$it") })
+        val saved = SavedNews(0, day("today"), earlier = listOf(NewsDay(0, day("yesterday")), NewsDay(0, day("before"))))
+        compose.setContent {
+            NewsTheme {
+                NewsScreen(Source.entries.associateWith { SourceView(saved) }, emptyMap(), onRetry = {}, onLoadComments = {})
+            }
+        }
+        fun buttons(previous: Boolean, next: Boolean) {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("← Previous day"))
+            compose.onNodeWithText("← Previous day").assert(if (previous) isEnabled() else isNotEnabled())
+            compose.onNodeWithText("Next day →").assert(if (next) isEnabled() else isNotEnabled())
+            compose.onAllNodes(hasText("No earlier days saved.")).assertCountEquals(if (previous) 0 else 1)
+        }
+        compose.onNodeWithText("today 1").assertIsDisplayed()
+        buttons(previous = true, next = false)
+        compose.onNodeWithText("← Previous day").performClick()
+        // Every day starts at its top.
+        compose.onNodeWithText("yesterday 1").assertIsDisplayed()
+        buttons(previous = true, next = true)
+        compose.onNodeWithText("← Previous day").performClick()
+        compose.onNodeWithText("before 1").assertIsDisplayed()
+        buttons(previous = false, next = true)
+        compose.onNodeWithText("Next day →").performClick()
+        compose.onNodeWithText("yesterday 1").assertIsDisplayed()
     }
 
     @Test

@@ -20,8 +20,8 @@ private const val EXCERPT_LENGTH = 2048
 /** WordPress ends articles in feeds with "La entrada … se publicó primero en …". */
 private const val WORDPRESS_FOOTER = "La entrada "
 
-/** Parses an RSS feed, keeping feed order and skipping items without a title or a web link. */
-fun parseRss(xml: String, withExcerpt: Boolean = false): List<NewsItem> =
+/** Parses an RSS feed, keeping feed order and skipping sports and items without a title or a web link. */
+fun parseRss(xml: String, withExcerpt: Boolean = false, withSport: Boolean = false): List<NewsItem> =
     Jsoup.parse(xml, "", Parser.xmlParser()).select("channel > item").mapNotNull { item ->
         fun text(tag: String) =
             item.children().firstOrNull { it.tagName() == tag }?.wholeText()?.trim().orEmpty()
@@ -29,6 +29,8 @@ fun parseRss(xml: String, withExcerpt: Boolean = false): List<NewsItem> =
         val title = htmlToText(text("title"))
         val url = text("link")
         if (title.isEmpty() || !isWebUrl(url)) return@mapNotNull null
+        val categories = item.children().filter { it.tagName() == "category" }.map { it.wholeText() }
+        if (!withSport && isSport(url, categories)) return@mapNotNull null
         NewsItem(
             title = title,
             // Some feeds have only the whole article.
@@ -70,7 +72,7 @@ fun parseNewsSitemap(xml: String): List<NewsItem> =
 
         val title = htmlToText(text("news:title"))
         val url = text("loc")
-        if (title.isEmpty() || !isWebUrl(url)) null
+        if (title.isEmpty() || !isWebUrl(url) || isSport(url)) null
         else NewsItem(title, url = url, publishedAtMillis = parseDate(text("news:publication_date")))
     }.sortedByDescending { it.publishedAtMillis ?: 0 }
 

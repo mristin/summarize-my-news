@@ -67,6 +67,17 @@ class RssTest {
     }
 
     @Test
+    fun skipsSportsByAddressOrCategory() {
+        val xml = feed(
+            """<item><title>Address</title><link>https://example.com/football/2026/a</link></item>
+            <item><title>Category</title><link>https://example.com/b</link><category><![CDATA[ Sport]]></category></item>
+            <item><title>Not sports</title><link>https://example.com/world/sport</link><category>Transport</category></item>"""
+        )
+        assertEquals(listOf("Not sports"), parseRss(xml).map { it.title })
+        assertEquals(3, parseRss(xml, withSport = true).size)
+    }
+
+    @Test
     fun somethingThatIsNotAFeedGivesNoItems() {
         assertEquals(emptyList<NewsItem>(), parseRss("<html><body>Forbidden</body></html>"))
     }

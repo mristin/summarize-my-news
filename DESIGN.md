@@ -10,11 +10,12 @@ Status: implemented, but not yet tried on the phone. Measurements are from
 ## Goals
 
 - Skim titles and abstracts on the phone; tap through only when interested.
-- New content once a day, not more often.
+- New content once a day, not more often, and only what was not there on an earlier day.
+- No sports.
 - Condense the comments of a chosen Hacker News post into up to 15 bullet points,
   computed on the phone without a large language model.
 
-Not goals: full articles (except the columns below), news history, notifications, Play Store release.
+Not goals: full articles (except the columns below), notifications, Play Store release.
 
 ## Why an app
 
@@ -57,6 +58,34 @@ When the app is opened or returns to the foreground, for each source:
 
 There is no general refresh button and no background job. "Today" is the
 calendar date, because a strict 24-hour interval would drift later every day.
+
+## Only new articles
+
+Many articles stay in the feeds for days. Each tab therefore shows first only what
+the app has not fetched on an earlier day. Buttons at the end of the list lead to
+what was new on the previous and the next day, one day at a time, for 20 calendar
+days including today. Days on which the app was not opened are missing.
+
+- Articles are recognized by their address, Hacker News posts by their id, and
+  Tages-Anzeiger articles by the number at the end of the address.
+- The app remembers an article until it has not been fetched for 20 days. Slow
+  sites offer the same articles for longer than the history lasts.
+- The columns in Danas are an exception: the latest ones are always shown.
+
+## No sports
+
+An article is left out only if its publisher files it under sports; the app does
+not guess from titles.
+
+| Source | How sports are recognized |
+|---|---|
+| Guardian, Danas, El Ciudadano, El Siglo | category in the feed, or folder in the address |
+| El Desconcierto | folder in the address |
+| Tages-Anzeiger | section named on the page of each article: about 60 requests of 50 KB a day |
+| Vlast.kz, Eurasianet, Le Monde diplomatique, Hacker News | not possible, there are no such categories |
+
+A few Tages-Anzeiger pages name no section; those articles are kept, and so are
+articles whose page cannot be fetched.
 
 ## Technology
 

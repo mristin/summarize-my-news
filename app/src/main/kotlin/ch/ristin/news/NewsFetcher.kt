@@ -1,6 +1,7 @@
 package ch.ristin.news
 
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -11,6 +12,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -23,6 +27,7 @@ private const val MIN_TEXT_BESIDE_LINKS = 50
 private const val VLAST_ENGLISH_ARTICLES = 10
 private const val DIPLOMATIQUE_ARTICLES = 5
 private const val DESCONCIERTO_ARTICLES = 25
+private const val TAGES_ANZEIGER_PARALLEL_REQUESTS = 8
 private const val DESCONCIERTO_PARALLEL_REQUESTS = 4
 
 /** El Ciudadano starts its translations with these words. */
@@ -51,11 +56,28 @@ class NewsFetcher(
         .readTimeout(40, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
         .build()
+
+    /** The article pages of Tages-Anzeiger redirect forever unless their cookies are sent back. */
+    private val clientWithCookies = client.newBuilder().cookieJar(MemoryCookieJar()).build()
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun guardian(): List<NewsItem> = rss(guardianUrl)
 
-    suspend fun tagesAnzeiger(): List<NewsItem> = rss(tagesAnzeigerUrl)
+    /** The feed does not tell what is sports, so each page is asked. */
+    suspend fun tagesAnzeiger(): List<NewsItem> = coroutineScope {
+        val permits = Semaphore(TAGES_ANZEIGER_PARALLEL_REQUESTS)
+        rss(tagesAnzeigerUrl)
+            .map { item -> async { permits.withPermit { item.takeUnless { hasSportPage(it) } } } }
+            .awaitAll()
+            .filterNotNull()
+    }
+
+    /** If the page cannot be fetched, the article is kept. */
+    private suspend fun hasSportPage(item: NewsItem): Boolean = try {
+        isSportPage(get(item.url, clientWithCookies))
+    } catch (_: IOException) {
+        false
+    }
 
     suspend fun danas(): List<NewsItem> = rss(danasUrl)
 
@@ -112,7 +134,7 @@ class NewsFetcher(
     suspend fun danasColumns(): List<NewsItem> = coroutineScope {
         Columnist.entries.map { columnist ->
             async {
-                rss("$columnistUrl/${columnist.slug}/feed/").take(columnist.columns).map {
+                rss("$columnistUrl/${columnist.slug}/feed/", withSport = true).take(columnist.columns).map {
                     it.copy(author = columnist.fullName, fullText = parseDanasColumn(get(it.url)))
                 }
             }
@@ -160,15 +182,26 @@ class NewsFetcher(
         }.take(HN_COMMENTS)
     }
 
-    private suspend fun rss(url: String, withExcerpt: Boolean = false): List<NewsItem> =
-        parseRss(get(url), withExcerpt).ifEmpty { throw IOException("No news items in $url") }
+    private suspend fun rss(url: String, withExcerpt: Boolean = false, withSport: Boolean = false): List<NewsItem> =
+        parseRss(get(url), withExcerpt, withSport).ifEmpty { throw IOException("No news items in $url") }
 
-    private suspend fun get(url: String): String = runInterruptible(Dispatchers.IO) {
+    private suspend fun get(url: String, client: OkHttpClient = this.client): String = runInterruptible(Dispatchers.IO) {
         client.newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} from $url")
             response.body!!.string()
         }
     }
+}
+
+/** Keeps cookies until the app is closed. */
+private class MemoryCookieJar : CookieJar {
+    private val cookies = ConcurrentHashMap<String, Cookie>()
+
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) =
+        cookies.forEach { this.cookies["${it.domain}${it.path} ${it.name}"] = it }
+
+    override fun loadForRequest(url: HttpUrl): List<Cookie> =
+        cookies.values.filter { it.matches(url) && it.expiresAt > System.currentTimeMillis() }
 }
 
 @Serializable

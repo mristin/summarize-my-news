@@ -4,7 +4,8 @@ A personal Android app with titles and short abstracts from The Guardian,
 Tages-Anzeiger, Danas, Vlast.kz (Kazakhstan), Eurasianet, Le Monde
 diplomatique (Chile), El Desconcierto, El Siglo, El Ciudadano and Hacker
 News, and the full columns of Aleksej
-Kišjuhas, Marko Vidojković and Marko Šelić Marčelo. It fetches news once a day, when first opened.
+Kišjuhas, Marko Vidojković and Marko Šelić Marčelo. It fetches news once a day, when first opened,
+leaves out sports where the source marks them, and shows only what is new; buttons at the end of each list lead to the last 20 days.
 For Hacker News it can also summarize the comments of a post on the phone. See [DESIGN.md](DESIGN.md).
 
 ## Screenshots
